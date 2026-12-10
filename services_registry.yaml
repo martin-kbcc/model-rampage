@@ -1,0 +1,24 @@
+services:
+  svc-forecasting:
+    domain: forecasting
+    display_name: "Chronos-3 Zero-Shot Time-Series Forecaster"
+    url_env: SVC_FORECASTING_URL
+    default_url: "http://localhost:3001"
+    timeout_s: 300
+    enabled: true
+
+  svc-tabular:
+    domain: tabular
+    display_name: "TabICLv2 Zero-Shot Tabular Predictor & Risk Scorer"
+    url_env: SVC_TABULAR_URL
+    default_url: "http://localhost:3002"
+    timeout_s: 300
+    enabled: true
+
+  svc-vertical-template:
+    domain: vertical
+    display_name: "Certified Vertical Specialist Template"
+    url_env: SVC_VERTICAL_TEMPLATE_URL
+    default_url: "http://localhost:3003"
+    timeout_s: 300
+    enabled: false

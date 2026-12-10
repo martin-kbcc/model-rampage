@@ -1,0 +1,22 @@
+[project]
+name = "svc-forecasting"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "bentoml>=1.4.0",
+    "chronos-forecasting>=3.0.0",
+    "fastapi>=0.115.0",
+    "httpx>=0.28.0",
+    "pandas>=2.2.0",
+    "polars>=1.15.0",
+    "pyarrow>=18.0.0",
+    "rampage-contracts",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]

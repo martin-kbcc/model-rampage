@@ -1,0 +1,19 @@
+service: "service:ForecastingService"
+labels:
+  project: model-rampage
+  domain: forecasting
+  license: Apache-2.0
+include:
+  - "service.py"
+  - "pipeline.py"
+python:
+  packages:
+    - "bentoml>=1.4.0"
+    - "chronos-forecasting>=3.0.0"
+    - "polars>=1.15.0"
+    - "pandas>=2.2.0"
+    - "pyarrow>=18.0.0"
+    - "fastapi>=0.115.0"
+    - "httpx>=0.28.0"
+    - "pydantic>=2.10.0"
+    - "boto3>=1.35.0"

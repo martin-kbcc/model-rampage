@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+node_modules/
+.next/
+infra/volumes/
+*.egg-info/
+dist/
+.logs/

@@ -1,0 +1,100 @@
+name: model-rampage
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: rampage-postgres
+    restart: unless-stopped
+    env_file: ../.env
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rampage} -d $${POSTGRES_DB:-rampage}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: rampage-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rustfs-perms:
+    image: alpine:3.21
+    container_name: rampage-rustfs-perms
+    restart: "no"
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+    command: ["sh", "-c", "chown -R 10001:10001 /data /logs"]
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: rampage-s3
+    restart: unless-stopped
+    depends_on:
+      rustfs-perms:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "*"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-rampage}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-rampage_secret_key}
+      RUSTFS_OBS_LOGGER_LEVEL: info
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+
+  vllm-concierge:
+    image: vllm/vllm-openai:latest
+    container_name: rampage-vllm-gpu0
+    profiles: ["llm"]
+    restart: unless-stopped
+    ipc: host
+    entrypoint: ["vllm", "serve"]
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    command: >
+      ${CONCIERGE_LLM_MODEL:-Qwen/Qwen3-8B-FP8}
+      --host 0.0.0.0
+      --port 8000
+      --gpu-memory-utilization 0.85
+      --max-model-len 32768
+      --enable-auto-tool-choice
+      --tool-call-parser hermes
+      --reasoning-parser qwen3
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+
+volumes:
+  postgres_data:
+  redis_data:
+  rustfs_data:
+  rustfs_logs:
