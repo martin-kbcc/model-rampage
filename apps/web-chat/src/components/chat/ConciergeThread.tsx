@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
@@ -11,13 +19,18 @@ import {
   type AppendMessage,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { Paperclip, SendHorizontal, Sparkles } from "lucide-react";
+import { History, Paperclip, Plus, SendHorizontal, Sparkles, Trash2 } from "lucide-react";
 import {
   DatasetProfile,
   HardwareBracket,
+  ThreadSummary,
   ToolRunRecord,
   buildSampleChurnTabularFile,
   buildSampleRetailForecastFile,
+  createSamplePdfUpload,
+  deleteThread,
+  fetchThreadDetail,
+  fetchThreads,
   streamChatTurn,
   uploadDataset,
 } from "@/lib/api";
@@ -38,6 +51,17 @@ interface ThreadMetaContextValue {
   onOpenCanvas: (canvasUri: string, outputUri?: string | null) => void;
 }
 
+const STORAGE_KEY = "rampage_active_thread_id";
+
+const WELCOME_MESSAGE: RampageMessage = {
+  id: "welcome-0",
+  role: "assistant",
+  createdAt: new Date(),
+  text:
+    "Hi! I am the Model Rampage Concierge.\n\n" +
+    "Drop a CSV or Parquet dataset below—or load a 1-click sample—and I will route your task to dedicated zero-shot foundation microservices (Chronos-3 for forecasting, TabICLv2 for tabular risk & regression) with automatic leakage and backtest verification.",
+};
+
 const ThreadMetaContext = createContext<ThreadMetaContextValue>({
   byId: {},
   onOpenCanvas: () => {},
@@ -49,6 +73,19 @@ const convertMessage = (m: RampageMessage): ThreadMessageLike => ({
   createdAt: m.createdAt,
   content: [{ type: "text", text: m.text }],
 });
+
+function syncBrowserThreadId(tid: string | null) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (tid) {
+    window.localStorage.setItem(STORAGE_KEY, tid);
+    url.searchParams.set("thread", tid);
+  } else {
+    window.localStorage.removeItem(STORAGE_KEY);
+    url.searchParams.delete("thread");
+  }
+  window.history.replaceState({}, "", url.toString());
+}
 
 function UserMessageBubble() {
   const id = useAuiState((s) => s.message.id);
@@ -91,20 +128,15 @@ function AssistantMessageBubble() {
 export function ConciergeThread({
   hardwareBracket,
   onCanvasReady,
+  onResetCanvas,
 }: {
   hardwareBracket: HardwareBracket;
   onCanvasReady: (canvasUri: string, outputUri?: string | null) => void;
+  onResetCanvas: () => void;
 }) {
-  const [messages, setMessages] = useState<RampageMessage[]>([
-    {
-      id: "welcome-0",
-      role: "assistant",
-      createdAt: new Date(),
-      text:
-        "Hi! I am the Model Rampage Concierge.\n\n" +
-        "Drop a CSV or Parquet dataset below—or load a 1-click sample—and I will route your task to dedicated zero-shot foundation microservices (Chronos-3 for forecasting, TabICLv2 for tabular risk & regression) with automatic leakage and backtest verification.",
-    },
-  ]);
+  const [messages, setMessages] = useState<RampageMessage[]>([WELCOME_MESSAGE]);
+  const [savedThreads, setSavedThreads] = useState<ThreadSummary[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -114,6 +146,91 @@ export function ConciergeThread({
     profile: DatasetProfile | null;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshThreadList = useCallback(async () => {
+    const list = await fetchThreads();
+    setSavedThreads(list);
+  }, []);
+
+  const loadExistingThread = useCallback(
+    async (tid: string) => {
+      setStatusNote("Restoring thread from PostgreSQL 17...");
+      try {
+        const detail = await fetchThreadDetail(tid);
+        if (!detail) {
+          syncBrowserThreadId(null);
+          return;
+        }
+        setThreadId(detail.thread_id);
+        syncBrowserThreadId(detail.thread_id);
+        const restored: RampageMessage[] = detail.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          text: m.text,
+          createdAt: new Date(m.createdAt),
+          attachedFilename: m.attachedFilename || undefined,
+          attachedProfile: m.attachedProfile || null,
+          toolRuns: m.toolRuns || [],
+        }));
+        setMessages([WELCOME_MESSAGE, ...restored]);
+        if (detail.active_canvas_uri) {
+          onCanvasReady(detail.active_canvas_uri, detail.active_output_uri);
+        } else {
+          onResetCanvas();
+        }
+      } catch (err) {
+        console.error("Failed to restore thread:", err);
+      } finally {
+        setStatusNote(null);
+        setHistoryOpen(false);
+      }
+    },
+    [onCanvasReady, onResetCanvas],
+  );
+
+  useEffect(() => {
+    refreshThreadList();
+    if (typeof window === "undefined") return;
+    const urlTid = new URLSearchParams(window.location.search).get("thread");
+    const savedTid = urlTid || window.localStorage.getItem(STORAGE_KEY);
+    if (savedTid) {
+      loadExistingThread(savedTid);
+    }
+  }, [loadExistingThread, refreshThreadList]);
+
+  const handleNewChat = () => {
+    setThreadId(null);
+    setStagedUpload(null);
+    setMessages([WELCOME_MESSAGE]);
+    setHistoryOpen(false);
+    syncBrowserThreadId(null);
+    onResetCanvas();
+  };
+
+  const handleDeleteThread = async (e: React.MouseEvent, tid: string) => {
+    e.stopPropagation();
+    await deleteThread(tid);
+    await refreshThreadList();
+    if (threadId === tid) {
+      handleNewChat();
+    }
+  };
+
+  const handleSamplePdf = async () => {
+    setStatusNote("Generating 2-page Q4 Invoice & 42-day SKU Demand PDF...");
+    try {
+      const res = await createSamplePdfUpload();
+      setStagedUpload({
+        uri: res.artifact_uri,
+        filename: res.filename,
+        profile: res.profile,
+      });
+    } catch (err: any) {
+      alert(err?.message || "Failed to generate sample PDF");
+    } finally {
+      setStatusNote(null);
+    }
+  };
 
   const handleFileUpload = async (file: File) => {
     setStatusNote(`Profiling ${file.name} with Polars...`);
@@ -158,13 +275,21 @@ export function ConciergeThread({
             thread_id: threadId,
             message: rawText,
             artifact_uri: currentUpload?.uri || null,
+            attached_filename: currentUpload?.filename || null,
+            attached_profile: currentUpload?.profile || null,
             hardware_bracket: hardwareBracket,
           },
           (status) => setStatusNote(status),
-          (run) => setStatusNote(`Completed ${run.service_id} in ${(run.execution_time_ms / 1000).toFixed(1)}s`),
+          (run) =>
+            setStatusNote(
+              `Completed ${run.service_id} in ${(run.execution_time_ms / 1000).toFixed(1)}s`,
+            ),
         );
 
         setThreadId(resp.thread_id);
+        syncBrowserThreadId(resp.thread_id);
+        refreshThreadList();
+
         const asstMsg: RampageMessage = {
           id: `asst_${Date.now()}`,
           role: "assistant",
@@ -194,7 +319,7 @@ export function ConciergeThread({
         setStatusNote(null);
       }
     },
-    [hardwareBracket, onCanvasReady, stagedUpload, threadId],
+    [hardwareBracket, onCanvasReady, refreshThreadList, stagedUpload, threadId],
   );
 
   const runtime = useExternalStoreRuntime({
@@ -213,27 +338,98 @@ export function ConciergeThread({
   return (
     <ThreadMetaContext.Provider value={metaValue}>
       <AssistantRuntimeProvider runtime={runtime}>
-        <ThreadPrimitive.Root className="flex h-full flex-col bg-slate-950">
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 bg-slate-900/40 px-4 py-2 text-xs">
-            <span className="flex items-center gap-1 text-slate-400">
-              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-              Quick Samples:
-            </span>
-            <button
-              type="button"
-              onClick={() => handleFileUpload(buildSampleRetailForecastFile())}
-              className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-emerald-300 hover:border-emerald-500"
-            >
-              + Load Retail Demand CSV (Chronos-3)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleFileUpload(buildSampleChurnTabularFile())}
-              className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-sky-300 hover:border-sky-500"
-            >
-              + Load SaaS Churn CSV (TabICLv2)
-            </button>
+        <ThreadPrimitive.Root className="relative flex h-full flex-col bg-slate-950">
+          {/* PostgreSQL Thread Bar + Quick Samples */}
+          <div className="flex flex-col gap-2 border-b border-slate-800/80 bg-slate-900/40 px-4 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-slate-500"
+                >
+                  <History className="h-3.5 w-3.5 text-emerald-400" />
+                  Saved Chats ({savedThreads.length})
+                </button>
+                {threadId && (
+                  <span className="font-mono text-[10px] text-slate-500">{threadId}</span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New Chat
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1 text-slate-400">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                Samples:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleFileUpload(buildSampleRetailForecastFile())}
+                className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-emerald-300 hover:border-emerald-500"
+              >
+                + Retail Demand CSV (Chronos-3)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFileUpload(buildSampleChurnTabularFile())}
+                className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-sky-300 hover:border-sky-500"
+              >
+                + SaaS Churn CSV (TabICLv2)
+              </button>
+              <button
+                type="button"
+                onClick={handleSamplePdf}
+                className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-amber-300 hover:border-amber-500"
+              >
+                + Invoice & Demand PDF (Docling)
+              </button>
+            </div>
           </div>
+
+          {/* Saved PostgreSQL Threads Dropdown */}
+          {historyOpen && (
+            <div className="absolute left-4 right-4 top-12 z-20 max-h-72 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl">
+              {savedThreads.length === 0 ? (
+                <div className="p-3 text-center text-xs text-slate-400">
+                  No saved PostgreSQL threads yet. Send a message to persist your first session!
+                </div>
+              ) : (
+                savedThreads.map((t) => (
+                  <div
+                    key={t.thread_id}
+                    onClick={() => loadExistingThread(t.thread_id)}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs hover:bg-slate-800 ${
+                      t.thread_id === threadId ? "bg-slate-800/90 text-emerald-300" : "text-slate-200"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{t.title}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {new Date(t.updated_at).toLocaleString()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteThread(e, t.thread_id)}
+                      title="Delete thread"
+                      className="rounded p-1 text-slate-400 hover:bg-red-950/60 hover:text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
           <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto px-4 py-5">
             <ThreadPrimitive.Messages
@@ -267,7 +463,7 @@ export function ConciergeThread({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.parquet"
+              accept=".csv,.parquet,.pdf,.docx,.pptx,.png,.jpg,.jpeg"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -280,7 +476,7 @@ export function ConciergeThread({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                title="Upload CSV or Parquet"
+                title="Upload CSV, Parquet, PDF, DOCX, or Invoice Image"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
               >
                 <Paperclip className="h-4 w-4" />

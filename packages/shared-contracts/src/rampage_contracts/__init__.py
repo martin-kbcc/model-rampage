@@ -13,7 +13,7 @@ from rampage_contracts.summaries import (
     DomainSummary,
     FeatureDriver,
     ForecastSummary,
-    TabularSummary,
+    DocumentSummary, ExtractedTableInfo, TabularSummary,
     VerticalSummary,
 )
 
@@ -28,7 +28,7 @@ __all__ = [
     "PredictRequest",
     "PredictResponse",
     "S3Settings",
-    "TabularSummary",
+    "DocumentSummary", "ExtractedTableInfo", "TabularSummary",
     "ValidateRequest",
     "ValidateResponse",
     "ValidationIssue",

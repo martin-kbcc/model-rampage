@@ -38,6 +38,11 @@ export default function WorkspacePage() {
     }
   }, []);
 
+  const handleResetCanvas = useCallback(() => {
+    setCanvasPayload(null);
+    setActiveOutputUri(null);
+  }, []);
+
   return (
     <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
       <header className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-5 py-3">
@@ -84,7 +89,11 @@ export default function WorkspacePage() {
 
       <main className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
         <section className="flex h-full flex-col overflow-hidden border-r border-slate-800 lg:col-span-5">
-          <ConciergeThread hardwareBracket={bracket} onCanvasReady={handleOpenCanvas} />
+          <ConciergeThread
+            hardwareBracket={bracket}
+            onCanvasReady={handleOpenCanvas}
+            onResetCanvas={handleResetCanvas}
+          />
         </section>
         <section className="hidden h-full flex-col overflow-hidden bg-slate-950/60 lg:col-span-7 lg:flex">
           <SpecialistCanvas

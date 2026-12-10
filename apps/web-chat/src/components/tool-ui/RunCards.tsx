@@ -52,6 +52,22 @@ export function SpecialistRunCard({
         </span>
       </div>
 
+      {summary.domain === "documents" && (
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+          <span>
+            Pages: <strong className="text-amber-400">{summary.page_count}</strong>
+          </span>
+          <span>
+            Parquet Tables: <strong className="text-emerald-400">{summary.tables_extracted}</strong>
+          </span>
+          {summary.primary_table_rows > 0 && (
+            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-300">
+              Active Table: {summary.primary_table_rows} rows
+            </span>
+          )}
+        </div>
+      )}
+
       {metric && (
         <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
           <span>

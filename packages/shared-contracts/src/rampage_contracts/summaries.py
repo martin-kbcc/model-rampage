@@ -42,6 +42,27 @@ class TabularSummary(BaseModel):
     prediction_distribution: dict[str, float] = Field(default_factory=dict)
 
 
+class ExtractedTableInfo(BaseModel):
+    table_index: int
+    page_number: int = 1
+    row_count: int
+    column_count: int
+    columns: list[str] = []
+    parquet_uri: str
+
+
+class DocumentSummary(BaseModel):
+    domain: Literal["documents"] = "documents"
+    model_used: str
+    page_count: int
+    tables_extracted: int
+    primary_table_uri: str | None = None
+    primary_table_rows: int = 0
+    primary_table_columns: list[str] = []
+    markdown_uri: str | None = None
+    tables: list[ExtractedTableInfo] = []
+
+
 class VerticalSummary(BaseModel):
     domain: Literal["vertical"] = "vertical"
     vertical_name: str
@@ -53,6 +74,6 @@ class VerticalSummary(BaseModel):
 
 
 DomainSummary = Annotated[
-    ForecastSummary | TabularSummary | VerticalSummary,
+    ForecastSummary | TabularSummary | DocumentSummary | VerticalSummary,
     Field(discriminator="domain"),
 ]

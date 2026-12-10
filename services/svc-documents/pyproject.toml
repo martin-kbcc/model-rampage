@@ -1,0 +1,25 @@
+[project]
+name = "svc-documents"
+version = "0.1.0"
+description = "Model Rampage - IBM Docling Document-to-Parquet Specialist Service"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "bentoml>=1.4.0",
+    "docling>=2.55.0",
+    "fastapi>=0.115.0",
+    "pandas>=2.2.0",
+    "polars>=1.15.0",
+    "pyarrow>=18.0.0",
+    "rampage-contracts>=0.1.0",
+    "reportlab>=4.2.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]

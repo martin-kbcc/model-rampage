@@ -11,7 +11,7 @@ HardwareBracket = Literal["cpu", "gpu_entry_4gb", "gpu_mid_12gb", "gpu_pro_24gb"
 class CapabilitySpec(BaseModel):
     service_id: str
     display_name: str
-    domain: Literal["forecasting", "tabular", "vertical"]
+    domain: Literal["forecasting", "tabular", "vertical", "documents"]
     models: list[str]
     licenses: list[str]
     accepted_extensions: list[str]

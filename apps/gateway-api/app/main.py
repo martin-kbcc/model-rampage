@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -8,7 +9,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.concierge.agent import build_openai_compatible_model, create_concierge_agent
 from app.concierge.tools import ServiceRegistryClient
 from app.config import GatewaySettings
-from app.routers import artifacts, chat, uploads
+from app.db import get_pool
+from app.routers import artifacts, chat, threads, uploads
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    await get_pool()
+    yield
 
 
 def create_gateway_app(
@@ -16,7 +24,11 @@ def create_gateway_app(
     registry_client: ServiceRegistryClient | None = None,
 ) -> FastAPI:
     settings = GatewaySettings()
-    app = FastAPI(title="Model Rampage - Concierge Gateway API", version="0.1.0")
+    app = FastAPI(
+        title="Model Rampage - Concierge Gateway API",
+        version="0.2.0",
+        lifespan=_lifespan,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -34,11 +46,12 @@ def create_gateway_app(
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
         caps = await app.state.registry_client.list_capabilities()
-        return {"gateway": "ok", "services": caps}
+        return {"gateway": "ok", "database": "postgresql-17", "services": caps}
 
     app.include_router(uploads.router)
     app.include_router(artifacts.router)
     app.include_router(chat.router)
+    app.include_router(threads.router)
     return app
 
 

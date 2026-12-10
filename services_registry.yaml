@@ -15,10 +15,10 @@ services:
     timeout_s: 300
     enabled: true
 
-  svc-vertical-template:
-    domain: vertical
-    display_name: "Certified Vertical Specialist Template"
-    url_env: SVC_VERTICAL_TEMPLATE_URL
+  svc-documents:
+    domain: documents
+    display_name: "IBM Docling Document & Invoice Table-to-Parquet Extractor"
+    url_env: SVC_DOCUMENTS_URL
     default_url: "http://localhost:3003"
     timeout_s: 300
-    enabled: false
+    enabled: true

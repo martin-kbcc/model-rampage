@@ -45,6 +45,30 @@ export interface ChatTurnResponse {
   active_output_uri?: string | null;
 }
 
+export interface ThreadSummary {
+  thread_id: string;
+  title: string;
+  active_artifact_uri?: string | null;
+  active_canvas_uri?: string | null;
+  active_output_uri?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PersistedUiMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  createdAt: string;
+  attachedFilename?: string | null;
+  attachedProfile?: DatasetProfile | null;
+  toolRuns?: ToolRunRecord[];
+}
+
+export interface ThreadDetail extends ThreadSummary {
+  messages: PersistedUiMessage[];
+}
+
 export interface ServiceStatus {
   service_id: string;
   display_name: string;
@@ -79,7 +103,30 @@ export interface TabularCanvasPayload {
   preview_rows: Record<string, unknown>[];
 }
 
-export type CanvasPayload = ForecastCanvasPayload | TabularCanvasPayload;
+export interface ExtractedCanvasTable {
+  table_index: number;
+  page_number: number;
+  row_count: number;
+  column_count: number;
+  columns: string[];
+  dtypes: Record<string, string>;
+  parquet_uri: string;
+  preview_rows: Record<string, unknown>[];
+}
+
+export interface DocumentCanvasPayload {
+  chart_type: "document_extraction";
+  model_used: string;
+  page_count: number;
+  tables_extracted: number;
+  primary_table_index?: number | null;
+  primary_table_uri?: number | string | null;
+  markdown_uri?: string | null;
+  markdown_preview: string;
+  tables: ExtractedCanvasTable[];
+}
+
+export type CanvasPayload = ForecastCanvasPayload | TabularCanvasPayload | DocumentCanvasPayload;
 
 const GATEWAY_URL = process.env.NEXT_PUBLIC_GATEWAY_URL || "http://localhost:8080";
 
@@ -92,6 +139,32 @@ export async function fetchHealth(): Promise<ServiceStatus[]> {
   } catch {
     return [];
   }
+}
+
+export async function fetchThreads(): Promise<ThreadSummary[]> {
+  try {
+    const res = await fetch(`${GATEWAY_URL}/v1/threads`, { cache: "no-store" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.threads || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchThreadDetail(threadId: string): Promise<ThreadDetail | null> {
+  const res = await fetch(`${GATEWAY_URL}/v1/threads/${encodeURIComponent(threadId)}`, {
+    cache: "no-store",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to load thread (${res.status})`);
+  return res.json();
+}
+
+export async function deleteThread(threadId: string): Promise<void> {
+  await fetch(`${GATEWAY_URL}/v1/threads/${encodeURIComponent(threadId)}`, {
+    method: "DELETE",
+  });
 }
 
 export async function uploadDataset(file: File): Promise<{
@@ -116,6 +189,8 @@ export async function streamChatTurn(
     thread_id?: string | null;
     message: string;
     artifact_uri?: string | null;
+    attached_filename?: string | null;
+    attached_profile?: DatasetProfile | null;
     hardware_bracket: HardwareBracket;
   },
   onStatus?: (status: string) => void,
@@ -198,10 +273,25 @@ export function buildSampleChurnTabularFile(): File {
     const s = (((i * 53 + 19) % 100) / 25 - 2).toFixed(3);
     const tier = i % 3 === 0 ? "starter" : i % 3 === 1 ? "growth" : "scale";
     const logit = 3.0 * (parseFloat(u) * parseFloat(s)) + (tier === "starter" ? 0.6 : -0.25);
-    const c = 1 / (1 + Math.exp(-logit)) > 0.52 ? 1 : 0;
+    const prob = 1 / (1 + Math.exp(-logit));
+    const h = Math.sin((i + 1) * 12.9898) * 43758.5453;
+    const draw = h - Math.floor(h);
+    const c = draw < prob ? 1 : 0;
     const isUnlabeled = i >= 220;
     const leakDate = !isUnlabeled && c === 1 ? "2026-11-20" : "";
     rows.push(`usr_${10000 + i},${u},${s},${tier},${leakDate},${isUnlabeled ? "" : c}`);
   }
   return new File([rows.join("\n")], "sample_saas_churn.csv", { type: "text/csv" });
+}
+
+export async function createSamplePdfUpload(): Promise<{
+  artifact_uri: string;
+  filename: string;
+  profile: DatasetProfile | null;
+}> {
+  const res = await fetch(`${GATEWAY_URL}/v1/uploads/sample-pdf`, { method: "POST" });
+  if (!res.ok) {
+    throw new Error(`Sample PDF creation failed (${res.status}): ${await res.text()}`);
+  }
+  return res.json();
 }
