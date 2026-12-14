@@ -1,4 +1,6 @@
 from __future__ import annotations
+from rampage_contracts.tenancy import GpuQuotaExceededError, TenantAccessDeniedError, verify_s3_uri_access
+from app.tenancy import consume_gpu_quota_for_service, validate_tenant_sql_query
 from pathlib import Path
 
 from datetime import date, datetime
@@ -248,6 +250,8 @@ def profile_tabular_artifact(store: ArtifactStore, artifact_uri: str) -> Dataset
                         f"Software repository archive detected ({len(cnames)} files including {', '.join(sample_list)}) — call `run_code_engineering_studio` (4-bit Qwen3-Coder-30B-A3B-Instruct + AST/pytest sandbox) to index the repository, generate multi-file patches, and verify unit tests."
                     ],
                 )
+        except (TenantAccessDeniedError, GpuQuotaExceededError):
+            raise
         except Exception:
             pass
 
@@ -468,6 +472,8 @@ def profile_tabular_artifact(store: ArtifactStore, artifact_uri: str) -> Dataset
             dur_s = round(float(info.duration), 2)
             sr = int(info.samplerate)
             n_ch = int(info.channels)
+        except (TenantAccessDeniedError, GpuQuotaExceededError):
+            raise
         except Exception:
             dur_s = round(len(raw) / 32000.0, 2)
         kb = round(len(raw) / 1024.0, 1)
@@ -500,6 +506,8 @@ def profile_tabular_artifact(store: ArtifactStore, artifact_uri: str) -> Dataset
         if lower.endswith((".tif", ".tiff")):
             try:
                 arr = tifffile.imread(io.BytesIO(raw))
+            except (TenantAccessDeniedError, GpuQuotaExceededError):
+                raise
             except Exception:
                 arr = None
         elif lower.endswith(".npz"):
@@ -854,6 +862,8 @@ class ServiceRegistryClient:
                     resp.raise_for_status()
                     spec = CapabilitySpec.model_validate(resp.json())
                     results.append({**spec.model_dump(), "status": "online", "endpoint": svc.base_url})
+                except (TenantAccessDeniedError, GpuQuotaExceededError):
+                    raise
                 except Exception as exc:
                     results.append(
                         {
@@ -889,6 +899,8 @@ class ServiceRegistryClient:
         context_notes: str | None = None,
     ) -> PredictResponse:
         # _auto_release_coder_vram: if switching away from 20GB svc-coder to any other GPU-1 specialist, put svc-coder to sleep first!
+        verify_s3_uri_access(input_uri)
+        await consume_gpu_quota_for_service(service_id)
         if service_id not in {"svc-coder", "svc-optimizer"} and "svc-coder" in self.services and "svc-coder" not in self._transports:
             coder_cfg = self.services["svc-coder"]
             try:
@@ -896,6 +908,8 @@ class ServiceRegistryClient:
                     _hr = await _lease_client.get(f"{coder_cfg.base_url}/v1/health")
                     if _hr.status_code == 200 and _hr.json().get("models_loaded") is True:
                         await _lease_client.post(f"{coder_cfg.base_url}/v1/offload")
+            except (TenantAccessDeniedError, GpuQuotaExceededError):
+                raise
             except Exception:
                 pass
         _, client = self._client(service_id)

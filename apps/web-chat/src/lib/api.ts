@@ -1,3 +1,4 @@
+export const RAMPAGE_EDITION = process.env.NEXT_PUBLIC_RAMPAGE_EDITION || "local";
 export type HardwareBracket = "cpu" | "gpu_entry_4gb" | "gpu_mid_12gb" | "gpu_pro_24gb";
 
 export interface ColumnProfile {

@@ -1,4 +1,6 @@
 from __future__ import annotations
+from rampage_contracts.tenancy import GpuQuotaExceededError, TenantAccessDeniedError
+from app.tenancy import validate_tenant_sql_query
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -548,6 +550,7 @@ def create_concierge_agent(model: Any) -> Agent[ConciergeDeps, str]:
         max_rows: int = 50,
     ) -> dict[str, Any]:
         """Run a read-only DuckDB SQL SELECT query over table `dataset` (active tabular/Parquet dataset or `artifact_uri`) and `predictions` (latest specialist output Parquet, if available)."""
+        validate_tenant_sql_query(sql_query)
         raw_uri = artifact_uri or ctx.deps.active_artifact_uri
         if raw_uri and raw_uri.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp", ".mp4", ".mov", ".avi", ".mkv", ".webm", ".wav", ".flac", ".ogg", ".mp3", ".m4a", ".tif", ".tiff", ".npz", ".npy", ".zip", ".sqlite", ".db")):
             target_uri = ctx.deps.active_output_uri
@@ -576,6 +579,8 @@ def create_concierge_agent(model: Any) -> Agent[ConciergeDeps, str]:
                 )
             )
             return res.model_dump(mode="json")
+        except (TenantAccessDeniedError, GpuQuotaExceededError):
+            raise
         except Exception as exc:
             return {
                 "error": f"{type(exc).__name__}: {exc}",
@@ -691,6 +696,8 @@ def create_concierge_agent(model: Any) -> Agent[ConciergeDeps, str]:
         if active_uri and target_uri != active_uri:
             try:
                 ctx.deps.store.download_bytes(target_uri)
+            except (TenantAccessDeniedError, GpuQuotaExceededError):
+                raise
             except Exception:
                 target_uri = active_uri
 
@@ -764,6 +771,8 @@ def create_concierge_agent(model: Any) -> Agent[ConciergeDeps, str]:
             _, ds = await resolve_catalog_dataset_for_turn("", ctx.deps.active_artifact_uri)
             if ds:
                 return format_semantic_context_block(ds)
+        except (TenantAccessDeniedError, GpuQuotaExceededError):
+            raise
         except Exception:
             return ""
         return ""

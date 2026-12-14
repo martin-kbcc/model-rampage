@@ -882,3 +882,125 @@ async def get_catalog_dataset_by_slug(slug_or_id: str) -> dict | None:
             except Exception:
                 pass
     return None
+
+
+def _install_catalog_tenancy_wrappers() -> None:
+    from contextvars import ContextVar
+    import functools
+    import inspect as _cinsp
+    import re as _cre
+    from app.tenancy import decode_tenant_slug, encode_tenant_slug, get_current_tenant
+    from rampage_contracts.tenancy import TenantAccessDeniedError
+
+    g = globals()
+    if g.get("_CATALOG_TENANCY_WRAPPED"):
+        return
+
+    _DEPTH: ContextVar[int] = ContextVar("rampage_catalog_wrap_depth", default=0)
+
+    def _clean_item(item: dict) -> tuple[dict, bool]:
+        if not isinstance(item, dict) or "slug" not in item:
+            return item, True
+        clean_s, allowed = decode_tenant_slug(str(item.get("slug") or ""))
+        if not allowed:
+            return item, False
+        out = dict(item)
+        out["slug"] = clean_s
+        return out, True
+
+    orig_detail_fn = g.get("get_catalog_dataset_detail")
+
+    for fname, fn in list(g.items()):
+        if fname.startswith("_") or fname == "get_catalog_dataset_by_slug":
+            continue
+        if not _cinsp.iscoroutinefunction(fn):
+            continue
+        sig = _cinsp.signature(fn)
+        params = list(sig.parameters.keys())
+
+        if "list" in fname.lower() and "version" not in fname.lower():
+            def _wrap_list(orig_fn):
+                @functools.wraps(orig_fn)
+                async def _listed(*args, **kwargs):
+                    if _DEPTH.get() > 0:
+                        return await orig_fn(*args, **kwargs)
+                    tok = _DEPTH.set(1)
+                    try:
+                        rows = await orig_fn(*args, **kwargs)
+                    finally:
+                        _DEPTH.reset(tok)
+                    if not isinstance(rows, list):
+                        return rows
+                    filtered = []
+                    for r in rows:
+                        cleaned, ok = _clean_item(r)
+                        if ok:
+                            filtered.append(cleaned)
+                    return filtered
+                return _listed
+            g[fname] = _wrap_list(fn)
+
+        elif "slug" in params:
+            def _wrap_slug_fn(orig_fn, p_sig):
+                @functools.wraps(orig_fn)
+                async def _with_slug(*args, **kwargs):
+                    if _DEPTH.get() > 0:
+                        return await orig_fn(*args, **kwargs)
+                    bound = p_sig.bind(*args, **kwargs)
+                    bound.apply_defaults()
+                    raw_slug = bound.arguments.get("slug")
+                    if not raw_slug and get_current_tenant().edition == "cloud":
+                        base = (
+                            bound.arguments.get("display_name")
+                            or bound.arguments.get("filename")
+                            or "dataset"
+                        )
+                        raw_slug = _cre.sub(r"[^a-z0-9_]+", "_", str(base).rsplit(".", 1)[0].lower()).strip("_") or "dataset"
+                    if isinstance(raw_slug, str) and raw_slug.strip():
+                        bound.arguments["slug"] = encode_tenant_slug(raw_slug.strip())
+                    tok = _DEPTH.set(1)
+                    try:
+                        res = await orig_fn(*bound.args, **bound.kwargs)
+                    finally:
+                        _DEPTH.reset(tok)
+                    if isinstance(res, dict):
+                        cleaned, ok = _clean_item(res)
+                        if not ok:
+                            return None
+                        return cleaned
+                    return res
+                return _with_slug
+            g[fname] = _wrap_slug_fn(fn, sig)
+
+        elif "dataset_id" in params:
+            def _wrap_by_id(orig_fn, p_sig):
+                @functools.wraps(orig_fn)
+                async def _by_id(*args, **kwargs):
+                    if _DEPTH.get() > 0:
+                        return await orig_fn(*args, **kwargs)
+                    bound = p_sig.bind(*args, **kwargs)
+                    ds_id = bound.arguments.get("dataset_id")
+                    tok = _DEPTH.set(1)
+                    try:
+                        if get_current_tenant().edition == "cloud" and ds_id and callable(orig_detail_fn):
+                            raw_det = await orig_detail_fn(ds_id)
+                            if isinstance(raw_det, dict) and "slug" in raw_det:
+                                _, ok = _clean_item(raw_det)
+                                if not ok:
+                                    raise TenantAccessDeniedError("Cross-tenant access denied: dataset belongs to another user.")
+                        res = await orig_fn(*args, **kwargs)
+                    finally:
+                        _DEPTH.reset(tok)
+                    if isinstance(res, dict) and "slug" in res:
+                        cleaned, ok = _clean_item(res)
+                        if not ok:
+                            raise TenantAccessDeniedError("Cross-tenant access denied: dataset belongs to another user.")
+                        return cleaned
+                    return res
+                return _by_id
+            g[fname] = _wrap_by_id(fn, sig)
+
+    g["_CATALOG_TENANCY_WRAPPED"] = True
+
+
+_install_catalog_tenancy_wrappers()

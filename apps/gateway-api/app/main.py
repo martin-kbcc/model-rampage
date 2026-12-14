@@ -1,4 +1,5 @@
 from __future__ import annotations
+from app.tenancy import install_tenancy_seam
 from app.routers.pipelines import router as pipelines_router
 from app.routers.advisor import router as advisor_router
 from app.routers.predictors import router as predictors_router
@@ -122,6 +123,7 @@ def create_gateway_app(
             await self.app(scope, receive, send)
 
     app.add_middleware(_AtDatasetMentionASGIMiddleware)
+    install_tenancy_seam(app)
     return app
 
 
