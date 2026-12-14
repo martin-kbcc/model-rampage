@@ -379,8 +379,7 @@ def _install_artifact_store_tenancy_hooks() -> None:
         sig = _insp.signature(attr_val)
         tracked_keys = [p for p in sig.parameters if p in _KEY_PARAMS]
         tracked_uris = [p for p in sig.parameters if p in _URI_PARAMS]
-        if not tracked_keys and not tracked_uris:
-            continue
+        # Wrap every public ArtifactStore method to enforce s3:// URI ownership & key scoping
 
         def _make_wrapper(fn, p_sig, k_names, u_names):
             @functools.wraps(fn)
@@ -393,10 +392,9 @@ def _install_artifact_store_tenancy_hooks() -> None:
                             verify_s3_uri_access(v)
                         else:
                             bound.arguments[kn] = scope_s3_key(v)
-                for un in u_names:
-                    v = bound.arguments.get(un)
-                    if isinstance(v, str):
-                        verify_s3_uri_access(v)
+                for arg_val in bound.arguments.values():
+                    if isinstance(arg_val, str) and arg_val.startswith('s3://'):
+                        verify_s3_uri_access(arg_val)
                 return fn(*bound.args, **bound.kwargs)
 
             return _wrapped
