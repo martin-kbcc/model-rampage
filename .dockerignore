@@ -1,0 +1,13 @@
+# Virtual environments & build caches
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+apps/web-chat/.next
+.logs
+.git
+*.pyc
+*.pyo
+/tmp

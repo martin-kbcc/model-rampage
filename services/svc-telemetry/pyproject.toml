@@ -1,0 +1,27 @@
+[project]
+name = "svc-telemetry"
+version = "0.1.0"
+description = "Model Rampage - Pure Datadog Toto Multivariate Telemetry & Anomaly Probability Service"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "rampage-contracts",
+  "toto-ts",
+  "bentoml>=1.4.0",
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "polars>=1.15.0",
+  "pyarrow>=18.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0.0",
+  "httpx>=0.28.0",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+toto-ts = { path = "vendor/toto", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -22,3 +22,99 @@ services:
     default_url: "http://localhost:3003"
     timeout_s: 300
     enabled: true
+
+  svc-vision-anomaly:
+    domain: vision
+    display_name: "Anomalib WinCLIP Zero-Shot Visual Defect Detector"
+    url_env: SVC_VISION_ANOMALY_URL
+    default_url: "http://localhost:3004"
+    timeout_s: 300
+    enabled: true
+
+  svc-vision-segment:
+    domain: segmentation
+    display_name: "Grounded SAM 2.1 Dense Object Counter & Pixel Metrology Engine"
+    url_env: SVC_VISION_SEGMENT_URL
+    default_url: "http://localhost:3005"
+    timeout_s: 300
+    enabled: true
+
+  svc-geometry-3d:
+    domain: geometry_3d
+    display_name: "Microsoft MoGe-2 Single-Photo Metric 3D Geometry & Tape-Measure Engine"
+    url_env: SVC_GEOMETRY_3D_URL
+    default_url: "http://localhost:3006"
+    timeout_s: 300
+    enabled: true
+
+  svc-telemetry:
+    domain: telemetry
+    display_name: "Datadog Toto Multivariate Telemetry & Root-Cause Probability Engine"
+    url_env: SVC_TELEMETRY_URL
+    default_url: "http://localhost:3007"
+    timeout_s: 300
+    enabled: true
+
+  svc-relational:
+    domain: relational
+    display_name: "RelICL Multi-Table Relational Graph Predictor (over TabICLv2)"
+    url_env: SVC_RELATIONAL_URL
+    default_url: "http://localhost:3008"
+    timeout_s: 300
+    enabled: true
+
+  svc-eo-spectral:
+    domain: eo_spectral
+    display_name: "NASA/IBM Prithvi-EO-2.0 16-Bit Multispectral Satellite Engine"
+    url_env: SVC_EO_SPECTRAL_URL
+    default_url: "http://localhost:3009"
+    timeout_s: 300
+    enabled: true
+
+  svc-audio:
+    domain: audio
+    display_name: "Whisper-v3-Turbo + LAION CLAP Speech & Acoustic Anomaly Engine"
+    url_env: SVC_AUDIO_URL
+    default_url: "http://localhost:3010"
+    timeout_s: 300
+    enabled: true
+
+  svc-video-track:
+    domain: video
+    display_name: "Grounding DINO + SAM 2.1 + ByteTrack Video Throughput & Dwell Engine"
+    url_env: SVC_VIDEO_TRACK_URL
+    default_url: "http://localhost:3011"
+    timeout_s: 300
+    enabled: true
+
+  svc-optimizer:
+    domain: optimization
+    display_name: "HiGHS Prescriptive Budget, Inventory & Resource MILP Optimizer"
+    url_env: SVC_OPTIMIZER_URL
+    default_url: "http://localhost:3012"
+    timeout_s: 120
+    enabled: true
+
+  svc-causal:
+    domain: causal
+    display_name: "CausalPFN Zero-Shot Causal Uplift & Promo ROI Engine"
+    url_env: SVC_CAUSAL_URL
+    default_url: "http://localhost:3013"
+    timeout_s: 180
+    enabled: true
+
+  svc-rag:
+    domain: rag
+    display_name: "Private Hybrid BM25 + Qwen3-Embedding-0.6B + Qwen3-Reranker-0.6B Citation RAG Engine"
+    url_env: SVC_RAG_URL
+    default_url: "http://localhost:3014"
+    timeout_s: 180
+    enabled: true
+
+  svc-coder:
+    domain: coding
+    display_name: "Qwen3-Coder-30B-A3B 4-bit Private Software & Data Engineering Studio"
+    url_env: SVC_CODER_URL
+    default_url: "http://localhost:3015"
+    timeout_s: 300
+    enabled: true

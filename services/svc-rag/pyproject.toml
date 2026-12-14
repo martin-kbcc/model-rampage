@@ -1,0 +1,32 @@
+[project]
+name = "svc-rag"
+version = "0.1.0"
+description = "Model Rampage - Private Hybrid BM25 + Qwen3-Embedding-0.6B + Qwen3-Reranker-0.6B Citation RAG Service"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "accelerate>=1.0.0",
+    "bentoml>=1.4.0",
+    "fastapi>=0.115.0",
+    "httpx>=0.28.0",
+    "numpy>=2.0.0",
+    "polars>=1.15.0",
+    "pyarrow>=18.0.0",
+    "pypdf>=5.0.0",
+    "rampage-contracts>=0.1.0",
+    "safetensors>=0.4.5",
+    "scipy>=1.14.0",
+    "torch>=2.4.0",
+    "transformers>=4.51.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]

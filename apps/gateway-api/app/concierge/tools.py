@@ -1,4 +1,5 @@
 from __future__ import annotations
+from pathlib import Path
 
 from datetime import date, datetime
 import io
@@ -111,11 +112,471 @@ def _is_regular_time_axis(df: pl.DataFrame, col_name: str) -> bool:
     return (top_count / diffs.len()) >= 0.65
 
 
+
+
+def _is_causal_uplift_sheet(df: pl.DataFrame) -> bool:
+    """
+    Detects observational or A/B promo/intervention causal uplift spreadsheets
+    (binary treatment/discount/promo/intervention column + outcome column + >=2 covariates).
+    """
+    if df.height < 24 or len(df.columns) < 4:
+        return False
+    for col_name in df.columns:
+        dt_str = str(df.schema[col_name]).lower()
+        if "date" in dt_str or "time" in dt_str or col_name.lower() in {"date", "timestamp", "ds", "datetime"}:
+            return False
+
+    treat_kws = (
+        "promo_discount_sent",
+        "promo_sent",
+        "discount_sent",
+        "offer_sent",
+        "coupon_sent",
+        "campaign_sent",
+        "treatment",
+        "treated",
+        "intervention",
+    )
+    out_kws = ("renewed", "converted", "retained", "purchased", "outcome", "responded", "revenue_after", "spend_after")
+
+    t_candidates = [
+        c for c in df.columns
+        if any(k == c.lower() or k in c.lower() for k in treat_kws)
+        and df[c].drop_nulls().n_unique() == 2
+    ]
+    if not t_candidates:
+        return False
+    y_candidates = [
+        c for c in df.columns
+        if c != t_candidates[0] and any(k == c.lower() or k in c.lower() for k in out_kws)
+    ]
+    return bool(y_candidates)
+
+
+def _is_prescriptive_optimization_sheet(df: pl.DataFrame) -> bool:
+    """
+    Detects decision/allocation spreadsheets (unit cost + unit profit/benefit + min/max bounds or capacity)
+    without ever colliding with TabICLv2 partial-null target sheets or timestamped time-series sheets.
+    """
+    cols_low = [c.lower() for c in df.columns]
+    # Skip if any column has partial nulls (tabular scoring tail) or looks like a time-series timestamp
+    for col_name in df.columns:
+        nc = df[col_name].null_count()
+        if 0 < nc < df.height:
+            return False
+        dt_str = str(df.schema[col_name]).lower()
+        if "date" in dt_str or "time" in dt_str or col_name.lower() in {"date", "timestamp", "ds", "datetime"}:
+            return False
+
+    has_cost = any(any(k in c for k in ("unit_cost", "cost_usd", "cost_per_unit", "capital_req")) for c in cols_low)
+    has_benefit = any(any(k in c for k in ("unit_profit", "profit_usd", "unit_margin", "net_benefit", "expected_return")) for c in cols_low)
+    has_bounds = any(any(k in c for k in ("min_safety", "min_units", "max_forecast", "max_demand", "max_units", "pallet_m3", "volume_m3")) for c in cols_low)
+    return bool(has_cost and has_benefit and has_bounds)
+
+
 def profile_tabular_artifact(store: ArtifactStore, artifact_uri: str) -> DatasetProfile:
     """Smart Polars Semantic & Split Profiler: detects unlabeled tails, targets, leaks, and wide TS panels."""
+    _code_exts = (
+        ".py", ".sql", ".ts", ".tsx", ".js", ".jsx", ".rs", ".go",
+        ".java", ".cpp", ".c", ".h", ".yaml", ".yml", ".toml", ".sh",
+    )
+    _code_low = artifact_uri.split("?", 1)[0].lower()
+    if _code_low.endswith(_code_exts):
+        _c_raw = store.download_bytes(artifact_uri)
+        kb = round(len(_c_raw) / 1024.0, 1)
+        ext_lbl = "." + _code_low.rsplit(".", 1)[-1]
+        n_lines = max(1, len(_c_raw.splitlines()))
+        return DatasetProfile(
+            artifact_uri=artifact_uri,
+            row_count=n_lines,
+            column_count=1,
+            columns=[
+                ColumnProfile(
+                    name="source_code_file",
+                    dtype=f"Source Code ({ext_lbl} · {n_lines} lines · {kb} KB)",
+                    null_count=0,
+                    n_unique=1,
+                    semantic_role="text",
+                    summary_stats={"extension": ext_lbl, "lines": n_lines, "size_kb": kb},
+                )
+            ],
+            sample_rows=[],
+            suggested_domain="coding",
+            hygiene_warnings=[
+                f"Source code file detected ({ext_lbl}, {n_lines} lines) — call `run_code_engineering_studio` (4-bit Qwen3-Coder-30B-A3B-Instruct + isolated AST/pytest sandbox) to debug, refactor, extend, or generate verified unit tests (`code_changes.parquet`)."
+            ],
+        )
+
+    if _code_low.endswith(".zip"):
+        from pathlib import Path as _CodePath
+        import io as _code_io
+        import zipfile as _code_zf
+
+        try:
+            _c_raw = store.download_bytes(artifact_uri)
+            with _code_zf.ZipFile(_code_io.BytesIO(_c_raw), "r") as czf:
+                cnames = [
+                    n.lower()
+                    for n in czf.namelist()
+                    if not n.endswith("/") and not _CodePath(n).name.startswith((".", "__MACOSX"))
+                ]
+            strict_code_exts = (
+                ".py", ".sql", ".ts", ".tsx", ".js", ".jsx", ".rs", ".go",
+                ".java", ".cpp", ".c", ".h", ".sh",
+            )
+            code_files = [n for n in cnames if n.endswith(strict_code_exts)]
+            if code_files:
+                kb = round(len(_c_raw) / 1024.0, 1)
+                sample_list = [_CodePath(x).name for x in code_files[:6]]
+                return DatasetProfile(
+                    artifact_uri=artifact_uri,
+                    row_count=len(cnames),
+                    column_count=1,
+                    columns=[
+                        ColumnProfile(
+                            name="code_repository_zip",
+                            dtype=f"Codebase Repository ({len(cnames)} files · {len(code_files)} source files · {kb} KB)",
+                            null_count=0,
+                            n_unique=len(cnames),
+                            semantic_role="text",
+                            summary_stats={"total_files": len(cnames), "code_files": sample_list},
+                        )
+                    ],
+                    sample_rows=[],
+                    suggested_domain="coding",
+                    hygiene_warnings=[
+                        f"Software repository archive detected ({len(cnames)} files including {', '.join(sample_list)}) — call `run_code_engineering_studio` (4-bit Qwen3-Coder-30B-A3B-Instruct + AST/pytest sandbox) to index the repository, generate multi-file patches, and verify unit tests."
+                    ],
+                )
+        except Exception:
+            pass
+
+    from pathlib import Path as _RagPath
+    import io as _rag_io
+    import zipfile as _rag_zf
+
+    _rag_low = artifact_uri.split("?", 1)[0].lower()
+    if _rag_low.endswith((".md", ".markdown", ".txt", ".rst")):
+        _rag_raw = store.download_bytes(artifact_uri)
+        kb = round(len(_rag_raw) / 1024.0, 1)
+        ext_label = "." + _rag_low.rsplit(".", 1)[-1]
+        preview_txt = _rag_raw[:240].decode("utf-8", errors="replace").replace("\n", " ").strip()
+        return DatasetProfile(
+            artifact_uri=artifact_uri,
+            row_count=max(1, len(_rag_raw.splitlines())),
+            column_count=1,
+            columns=[
+                ColumnProfile(
+                    name="document_corpus",
+                    dtype=f"Private Knowledge Document ({ext_label} · {kb} KB)",
+                    null_count=0,
+                    n_unique=1,
+                    semantic_role="text",
+                    summary_stats={"format": ext_label, "size_kb": kb, "preview": preview_txt[:120]},
+                )
+            ],
+            sample_rows=[],
+            suggested_domain="rag",
+            hygiene_warnings=[
+                f"Private knowledge document detected ({ext_label}, {kb} KB) — call `run_rag_knowledge_qa` (Hybrid BM25 + Qwen3-Embedding-0.6B + Qwen3-Reranker-0.6B) to answer questions with exact verbatim character-offset citations (`rag_citations.parquet`)."
+            ],
+        )
+
+    if _rag_low.endswith(".zip"):
+        try:
+            _rag_raw = store.download_bytes(artifact_uri)
+            with _rag_zf.ZipFile(_rag_io.BytesIO(_rag_raw), "r") as zarch:
+                znames = [
+                    n.lower()
+                    for n in zarch.namelist()
+                    if not n.endswith("/") and not _RagPath(n).name.startswith((".", "__MACOSX"))
+                ]
+            has_md_or_txt = any(n.endswith((".md", ".markdown", ".txt", ".rst")) for n in znames)
+            has_csv_or_db = any(n.endswith((".csv", ".sqlite", ".db")) for n in znames)
+            has_media = any(
+                n.endswith(
+                    (
+                        ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff",
+                        ".mp4", ".mov", ".avi", ".mkv", ".webm",
+                        ".wav", ".flac", ".ogg", ".mp3", ".m4a",
+                    )
+                )
+                for n in znames
+            )
+            if has_md_or_txt and not has_csv_or_db and not has_media:
+                kb = round(len(_rag_raw) / 1024.0, 1)
+                clean_files = [_RagPath(x).name for x in znames[:6]]
+                return DatasetProfile(
+                    artifact_uri=artifact_uri,
+                    row_count=len(znames),
+                    column_count=1,
+                    columns=[
+                        ColumnProfile(
+                            name="knowledge_collection_zip",
+                            dtype=f"Multi-Document Knowledge Pack ({len(znames)} files · {kb} KB)",
+                            null_count=0,
+                            n_unique=len(znames),
+                            semantic_role="text",
+                            summary_stats={"file_count": len(znames), "files": clean_files},
+                        )
+                    ],
+                    sample_rows=[],
+                    suggested_domain="rag",
+                    hygiene_warnings=[
+                        f"Multi-document knowledge pack detected ({len(znames)} files: {', '.join(clean_files)}) — call `run_rag_knowledge_qa` to search across all documents and transcripts with Hybrid BM25 + Qwen3-Embedding-0.6B + Qwen3-Reranker-0.6B verbatim citations."
+                    ],
+                )
+        except (_rag_zf.BadZipFile, OSError):
+            pass
     raw = store.download_bytes(artifact_uri)
     lower = artifact_uri.lower()
-    doc_exts = (".pdf", ".docx", ".pptx", ".html", ".htm", ".png", ".jpg", ".jpeg")
+    rel_exts = (".zip", ".sqlite", ".db")
+    if lower.endswith(rel_exts):
+        import sqlite3
+        import tempfile
+        import zipfile
+
+        table_profiles: list[ColumnProfile] = []
+        total_rows = 0
+        if lower.endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(raw), mode="r") as zf:
+                for member in sorted(zf.namelist()):
+                    if member.endswith("/") or Path(member).name.startswith("."):
+                        continue
+                    m_ext = Path(member).suffix.lower()
+                    if m_ext not in {".csv", ".parquet"}:
+                        continue
+                    m_bytes = zf.read(member)
+                    df_m = pl.read_parquet(io.BytesIO(m_bytes)) if m_ext == ".parquet" else pl.read_csv(io.BytesIO(m_bytes), try_parse_dates=True)
+                    total_rows += df_m.height
+                    table_profiles.append(
+                        ColumnProfile(
+                            name=Path(member).stem,
+                            dtype=f"table ({df_m.height} rows x {df_m.width} cols)",
+                            null_count=0,
+                            n_unique=df_m.height,
+                            semantic_role="categorical",
+                            summary_stats={"columns": df_m.columns[:12]},
+                        )
+                    )
+        else:
+            ext_db = "." + lower.rsplit(".", 1)[-1]
+            with tempfile.NamedTemporaryFile(suffix=ext_db) as tmp:
+                tmp.write(raw)
+                tmp.flush()
+                conn = sqlite3.connect(tmp.name)
+                try:
+                    t_names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()]
+                    for tn in t_names:
+                        cnt = int(conn.execute(f'SELECT COUNT(*) FROM "{tn}"').fetchone()[0])
+                        cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{tn}")').fetchall()]
+                        total_rows += cnt
+                        table_profiles.append(
+                            ColumnProfile(
+                                name=tn,
+                                dtype=f"table ({cnt} rows x {len(cols)} cols)",
+                                null_count=0,
+                                n_unique=cnt,
+                                semantic_role="categorical",
+                                summary_stats={"columns": cols[:12]},
+                            )
+                        )
+                finally:
+                    conn.close()
+
+        if lower.endswith(".zip") and len(table_profiles) == 0:
+            ext_counts: dict[str, int] = {}
+            sample_files: list[str] = []
+            with zipfile.ZipFile(io.BytesIO(raw), mode="r") as zf:
+                for member in sorted(zf.namelist()):
+                    if member.endswith("/") or "/__MACOSX" in member or Path(member).name.startswith("."):
+                        continue
+                    ext_m = Path(member).suffix.lower() or ".bin"
+                    ext_counts[ext_m] = ext_counts.get(ext_m, 0) + 1
+                    if len(sample_files) < 8:
+                        sample_files.append(Path(member).name)
+            total_files = sum(ext_counts.values())
+            batch_cols = [
+                ColumnProfile(
+                    name=f"archive_{ext_k.lstrip('.')}_items",
+                    dtype=f"{cnt_v} files ({ext_k})",
+                    null_count=0,
+                    n_unique=cnt_v,
+                    semantic_role="categorical",
+                    summary_stats={"sample_files": sample_files},
+                )
+                for ext_k, cnt_v in sorted(ext_counts.items())
+            ]
+            return DatasetProfile(
+                artifact_uri=artifact_uri,
+                row_count=total_files,
+                column_count=len(batch_cols),
+                columns=batch_cols,
+                sample_rows=[],
+                suggested_domain="batch",
+                hygiene_warnings=[
+                    f"Multi-item batch archive ({total_files} files: {ext_counts}) — call `run_batch_inference` (with service_id='svc-vision-segment', 'svc-vision-anomaly', 'svc-geometry-3d', 'svc-documents', 'svc-eo-spectral', 'svc-audio', or 'svc-video-track') to pre-stage onto local NVMe and batch-score into `batch_predictions.parquet`!"
+                ],
+            )
+
+        return DatasetProfile(
+            artifact_uri=artifact_uri,
+            row_count=total_rows,
+            column_count=len(table_profiles),
+            columns=table_profiles,
+            sample_rows=[],
+            suggested_domain="relational",
+            hygiene_warnings=[
+                f"Multi-table relational bundle ({len(table_profiles)} tables, {total_rows} total rows) — call `run_relational_prediction` (RelICL + TabICLv2) for zero-join foreign-key graph prediction."
+            ],
+        )
+
+    video_exts = (".mp4", ".mov", ".avi", ".mkv", ".webm")
+    if lower.endswith(video_exts):
+        kb = round(len(raw) / 1024.0, 1)
+        ext_label = "." + lower.rsplit(".", 1)[-1]
+        return DatasetProfile(
+            artifact_uri=artifact_uri,
+            row_count=1,
+            column_count=1,
+            columns=[
+                ColumnProfile(
+                    name="video_frame_stream",
+                    dtype=f"Video Clip ({ext_label} · {kb} KB)",
+                    null_count=0,
+                    n_unique=1,
+                    semantic_role="numeric",
+                    summary_stats={"format": ext_label, "size_kb": kb},
+                )
+            ],
+            sample_rows=[],
+            suggested_domain="video",
+            hygiene_warnings=[
+                f"Video clip detected ({ext_label}, {kb} KB) — call `run_video_tracking` (Grounding DINO + SAM 2.1 + ByteTrack) to track unique moving objects, count virtual line crossings, flag high-dwell bottlenecks, and export `video_tracks.parquet`."
+            ],
+        )
+
+    audio_exts = (".wav", ".flac", ".ogg", ".mp3", ".m4a")
+    if lower.endswith(audio_exts):
+        import soundfile as sf
+
+        dur_s = 0.0
+        sr = 16000
+        n_ch = 1
+        try:
+            info = sf.info(io.BytesIO(raw))
+            dur_s = round(float(info.duration), 2)
+            sr = int(info.samplerate)
+            n_ch = int(info.channels)
+        except Exception:
+            dur_s = round(len(raw) / 32000.0, 2)
+        kb = round(len(raw) / 1024.0, 1)
+        return DatasetProfile(
+            artifact_uri=artifact_uri,
+            row_count=max(1, int(round(dur_s))),
+            column_count=n_ch,
+            columns=[
+                ColumnProfile(
+                    name="audio_waveform_stream",
+                    dtype=f"{dur_s}s · {sr} Hz · {n_ch}ch ({kb} KB)",
+                    null_count=0,
+                    n_unique=1,
+                    semantic_role="numeric",
+                    summary_stats={"duration_s": dur_s, "sample_rate_hz": sr, "channels": n_ch, "size_kb": kb},
+                )
+            ],
+            sample_rows=[],
+            suggested_domain="audio",
+            hygiene_warnings=[
+                f"Audio recording detected ({dur_s}s, {sr} Hz, {n_ch} channel(s)) — call `run_audio_intelligence` (Whisper-Large-v3-Turbo + LAION CLAP) for multilingual speaker-diarized transcription, acoustic fault localization, and `audio_events.parquet` SQL search."
+            ],
+        )
+
+    eo_exts = (".tif", ".tiff", ".npz", ".npy")
+    if lower.endswith(eo_exts):
+        import tifffile
+
+        arr = None
+        if lower.endswith((".tif", ".tiff")):
+            try:
+                arr = tifffile.imread(io.BytesIO(raw))
+            except Exception:
+                arr = None
+        elif lower.endswith(".npz"):
+            npz = np.load(io.BytesIO(raw))
+            arr = npz[next(iter(npz.files))]
+        elif lower.endswith(".npy"):
+            arr = np.load(io.BytesIO(raw))
+
+        # Route >=6-band or 4D multispectral / uint16 cubes to Prithvi-EO-2.0; let 3-channel uint8 RGB TIFFs fall through to vision
+        is_multispectral = False
+        if arr is not None:
+            if arr.ndim == 4 or (arr.ndim == 3 and (arr.shape[0] >= 6 or arr.shape[-1] >= 6)):
+                is_multispectral = True
+            elif lower.endswith((".npz", ".npy")):
+                is_multispectral = True
+
+        if is_multispectral and arr is not None:
+            shape_list = list(arr.shape)
+            t_passes = shape_list[0] if (arr.ndim == 4 and shape_list[1] == 6) else (shape_list[1] if (arr.ndim == 4 and shape_list[0] == 6) else 1)
+            band_names = ["B02_Blue", "B03_Green", "B04_Red", "B8A_Narrow_NIR", "B11_SWIR1", "B12_SWIR2"]
+            band_cols = [
+                ColumnProfile(
+                    name=b_name,
+                    dtype=f"{arr.dtype} reflectance",
+                    null_count=0,
+                    n_unique=100,
+                    semantic_role="numeric",
+                    summary_stats={"tensor_shape": shape_list},
+                )
+                for b_name in band_names
+            ]
+            return DatasetProfile(
+                artifact_uri=artifact_uri,
+                row_count=t_passes,
+                column_count=6,
+                columns=band_cols,
+                sample_rows=[],
+                suggested_domain="eo_spectral",
+                hygiene_warnings=[
+                    f"16-bit multispectral satellite tensor {shape_list} ({arr.dtype}, {t_passes} pass(es) x 6 HLS bands) — call `run_multispectral_eo_analysis` (NASA/IBM Prithvi-EO-2.0-300M)."
+                ],
+            )
+
+    img_exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff")
+    if lower.endswith(img_exts):
+        from PIL import Image
+        img = Image.open(io.BytesIO(raw))
+        w, h = img.size
+        kb = round(len(raw) / 1024.0, 1)
+        fname = lower.rsplit("/", 1)[-1]
+        is_doc_img = any(tok in fname for tok in ("invoice", "receipt", "statement", "table", "form", "scan", "doc"))
+        domain = "documents" if is_doc_img else "vision"
+        hint = (
+            "Scanned document image detected — call `run_document_extraction` (Docling) to extract Parquet tables."
+            if is_doc_img
+            else "Image detected — dispatch `run_3d_geometry_reconstruction` (Microsoft MoGe-2) for 3D depth, surface normals, camera FoV & metric distance measurement in meters, `run_visual_segmentation` (Grounded SAM 2.1) for object counting & 2D pixel masks, `run_visual_anomaly_inspection` (Anomalib WinCLIP) for surface defect heatmaps, or `run_document_extraction` (Docling) for scanned tables."
+        )
+        return DatasetProfile(
+            artifact_uri=artifact_uri,
+            row_count=1,
+            column_count=3,
+            columns=[
+                ColumnProfile(
+                    name="rgb_image_frame",
+                    dtype=f"{w}x{h} RGB ({kb} KB)",
+                    null_count=0,
+                    n_unique=1,
+                    semantic_role="text",
+                    summary_stats={"width": w, "height": h, "size_kb": kb},
+                )
+            ],
+            sample_rows=[],
+            suggested_domain=domain,
+            hygiene_warnings=[hint],
+        )
+
+    doc_exts = (".pdf", ".docx", ".pptx", ".html", ".htm")
     if lower.endswith(doc_exts):
         ext = "." + lower.rsplit(".", 1)[-1]
         kb = round(len(raw) / 1024.0, 1)
@@ -333,6 +794,20 @@ def profile_tabular_artifact(store: ArtifactStore, artifact_uri: str) -> Dataset
 
     tail_rows = _json_clean_rows(df.tail(3).to_dicts()) if max_tail > 0 else []
 
+    if suggested == "tabular" and _is_causal_uplift_sheet(df):
+        suggested = "causal"
+        hygiene_warnings.insert(
+            0,
+            "Causal intervention / promo uplift table detected (binary treatment/offer column + outcome + covariates) — call `run_causal_uplift_analysis` (CausalPFN) to de-confound historical bias and segment customers into Persuadables vs. Sure Things (`causal_uplift.parquet`).",
+        )
+
+    if suggested == "tabular" and _is_prescriptive_optimization_sheet(df):
+        suggested = "optimization"
+        hygiene_warnings.insert(
+            0,
+            "Prescriptive decision & resource allocation table detected (unit costs, unit profit/returns, and min/max demand or capacity limits) — call `run_prescriptive_optimization` (HiGHS MILP Solver) to compute the mathematically optimal integer/continuous allocation plan (`optimal_plan.parquet`).",
+        )
+
     return DatasetProfile(
         artifact_uri=artifact_uri,
         row_count=n_rows,
@@ -413,6 +888,16 @@ class ServiceRegistryClient:
         parameters: dict[str, Any] | None = None,
         context_notes: str | None = None,
     ) -> PredictResponse:
+        # _auto_release_coder_vram: if switching away from 20GB svc-coder to any other GPU-1 specialist, put svc-coder to sleep first!
+        if service_id not in {"svc-coder", "svc-optimizer"} and "svc-coder" in self.services and "svc-coder" not in self._transports:
+            coder_cfg = self.services["svc-coder"]
+            try:
+                async with httpx.AsyncClient(timeout=6.0) as _lease_client:
+                    _hr = await _lease_client.get(f"{coder_cfg.base_url}/v1/health")
+                    if _hr.status_code == 200 and _hr.json().get("models_loaded") is True:
+                        await _lease_client.post(f"{coder_cfg.base_url}/v1/offload")
+            except Exception:
+                pass
         _, client = self._client(service_id)
         req_id = f"run_{uuid.uuid4().hex[:10]}"
         req = PredictRequest(

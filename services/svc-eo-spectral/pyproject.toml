@@ -1,0 +1,32 @@
+[project]
+name = "svc-eo-spectral"
+version = "0.1.0"
+description = "Model Rampage - NASA/IBM Prithvi-EO-2.0 16-Bit Multispectral Satellite Tensor Service"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "bentoml>=1.4.0",
+    "einops>=0.8.0",
+    "fastapi>=0.115.0",
+    "huggingface-hub>=0.25.0",
+    "numpy>=2.0.0",
+    "pillow>=10.0.0",
+    "polars>=1.15.0",
+    "pyarrow>=18.0.0",
+    "rampage-contracts>=0.1.0",
+    "tifffile>=2024.8.0",
+    "timm>=1.0.0",
+    "torch>=2.4.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]

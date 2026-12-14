@@ -14,8 +14,11 @@ dependencies = [
     "python-multipart>=0.0.18",
     "pyyaml>=6.0.2",
     "rampage-contracts",
-    "redis>=5.2.0",
+    "ray[data]>=2.38.0",
+    "redis>=5.0.0",
     "reportlab>=4.2.0",
+    "soundfile>=0.12.1",
+    "tifffile>=2024.8.0",
     "uvicorn[standard]>=0.32.0",
 ]
 

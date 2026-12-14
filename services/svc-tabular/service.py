@@ -68,3 +68,6 @@ class TabularService:
     @bentoml.api
     def predict(self, req: PredictRequest) -> PredictResponse:
         return run_tabular(self.store, req)
+
+from rampage_contracts.gpu_lifecycle import install_gpu_lifecycle
+install_gpu_lifecycle(rest_app, "svc-tabular")

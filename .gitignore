@@ -1,10 +1,42 @@
+# Python & uv virtual environments
 .venv/
+venv/
 __pycache__/
 *.py[cod]
-.env
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node / Next.js
 node_modules/
 .next/
-infra/volumes/
-*.egg-info/
-dist/
+out/
+*.tsbuildinfo
+
+# Runtime logs, PIDs, local caches & storage volumes
 .logs/
+.cache/
+.nvme_cache/
+.nvme_stage/
+.bentoml/
+infra/data/
+docker_data/
+*rustfs*data*/
+*postgres*data*/
+
+# Model checkpoints & large binary artifacts
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.bin
+*.gguf
+*.ckpt
+*.tar.gz
+
+# Secrets & local env overrides
+.env
+.env.local
+.env.*.local
+!*example*

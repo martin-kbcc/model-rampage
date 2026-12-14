@@ -1,0 +1,30 @@
+[project]
+name = "svc-relational"
+version = "0.1.0"
+description = "Model Rampage - RelICL Multi-Table Foreign-Key Graph Prediction over TabICLv2"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "bentoml>=1.4.0",
+    "fastapi>=0.115.0",
+    "numpy>=2.0.0",
+    "pandas>=2.2.0",
+    "polars>=1.15.0",
+    "pyarrow>=18.0.0",
+    "rampage-contracts>=0.1.0",
+    "scikit-learn>=1.5.0",
+    "tabicl>=0.1.2",
+    "torch>=2.4.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]

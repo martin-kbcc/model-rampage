@@ -14,7 +14,7 @@ for pidfile in .logs/*.pid; do
   rm -f "$pidfile"
 done
 
-for port in 3000 3001 3002 3003 8080; do
+for port in 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 8080; do
   pids="$(ss -H -lptn "sport = :${port}" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true)"
   if [ -n "$pids" ]; then
     echo "$pids" | xargs -r kill -9 2>/dev/null || true
@@ -24,3 +24,4 @@ for port in 3000 3001 3002 3003 8080; do
   fi
 done
 sleep 1
+docker rm -f rampage-vllm-coder-gpu1 >/dev/null 2>&1 || true

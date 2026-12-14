@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: model-rampage
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rampage-config
+  namespace: model-rampage
+data:
+  S3_ENDPOINT_URL: https://CHANGE_ME_ACCOUNT.r2.cloudflarestorage.com
+  S3_BUCKET: rampage-store
+  S3_REGION: auto
+  REDIS_URL: redis://redis:6379/0
+  LLM_BASE_URL: http://vllm-gpu0:8000/v1
+  RAMPAGE_NVME_CACHE_DIR: /tmp/rampage_nvme_cache
+  SVC_FORECASTING_URL: http://svc-forecasting:3001
+  SVC_TABULAR_URL: http://svc-tabular:3002
+  SVC_DOCUMENTS_URL: http://svc-documents:3003
+  SVC_VISION_ANOMALY_URL: http://svc-vision-anomaly:3004
+  SVC_VISION_SEGMENT_URL: http://svc-vision-segment:3005
+  SVC_GEOMETRY_3D_URL: http://svc-geometry-3d:3006
+  SVC_TELEMETRY_URL: http://svc-telemetry:3007
+  SVC_RELATIONAL_URL: http://svc-relational:3008
+  SVC_EO_SPECTRAL_URL: http://svc-eo-spectral:3009
+  SVC_AUDIO_URL: http://svc-audio:3010
+  SVC_VIDEO_TRACK_URL: http://svc-video-track:3011
+  SVC_OPTIMIZER_URL: http://svc-optimizer:3012
+  SVC_CAUSAL_URL: http://svc-causal:3013
+  SVC_RAG_URL: http://svc-rag:3014
+  SVC_CODER_URL: http://svc-coder:3015
+  CODER_PROFILE: gpu_24gb_moe_4bit
+  CODER_MODEL_ID: cyankiwi/Qwen3-Coder-30B-A3B-Instruct-AWQ-4bit
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rampage-secrets
+  namespace: model-rampage
+type: Opaque
+stringData:
+  DATABASE_URL: postgresql://rampage:CHANGE_ME@postgres:5432/rampage
+  S3_ACCESS_KEY: CHANGE_ME_ACCESS_KEY
+  S3_SECRET_KEY: CHANGE_ME_SECRET_KEY
+  AWS_ACCESS_KEY_ID: CHANGE_ME_ACCESS_KEY
+  AWS_SECRET_ACCESS_KEY: CHANGE_ME_SECRET_KEY
+  LLM_API_KEY: rampage-internal-llm-key
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rampage-hf-cache-pvc
+  namespace: model-rampage
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 80Gi

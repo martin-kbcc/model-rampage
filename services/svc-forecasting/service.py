@@ -73,3 +73,6 @@ class ForecastingService:
     @bentoml.api
     def predict(self, req: PredictRequest) -> PredictResponse:
         return run_forecast(self.store, req)
+
+from rampage_contracts.gpu_lifecycle import install_gpu_lifecycle
+install_gpu_lifecycle(rest_app, "svc-forecasting")

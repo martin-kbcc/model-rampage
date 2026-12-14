@@ -1,0 +1,565 @@
+name: model-rampage-prod
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rampage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rampage_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-rampage}
+    volumes:
+    - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U rampage -d rampage
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+    - redis-server
+    - --appendonly
+    - 'yes'
+    volumes:
+    - redis_data:/data
+  rustfs:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+    ports:
+    - 9000:9000
+    volumes:
+    - s3_data:/data
+  vllm-gpu0:
+    image: vllm/vllm-openai:latest
+    restart: unless-stopped
+    ipc: host
+    command:
+    - --model
+    - ${VLLM_MODEL:-Qwen/Qwen3-8B-FP8}
+    - --port
+    - '8000'
+    - --gpu-memory-utilization
+    - '0.85'
+    - --max-model-len
+    - '16384'
+    - --enable-auto-tool-choice
+    - --tool-call-parser
+    - hermes
+    volumes:
+    - hf_cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '0'
+            capabilities:
+            - gpu
+  svc-forecasting:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-forecasting
+        SERVICE_PORT: '3001'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3001'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-tabular:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-tabular
+        SERVICE_PORT: '3002'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3002'
+    deploy: &id001
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-documents:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-documents
+        SERVICE_PORT: '3003'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3003'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-vision-anomaly:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-vision-anomaly
+        SERVICE_PORT: '3004'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3004'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-vision-segment:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-vision-segment
+        SERVICE_PORT: '3005'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3005'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-geometry-3d:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-geometry-3d
+        SERVICE_PORT: '3006'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3006'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-telemetry:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-telemetry
+        SERVICE_PORT: '3007'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3007'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-relational:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-relational
+        SERVICE_PORT: '3008'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3008'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-eo-spectral:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-eo-spectral
+        SERVICE_PORT: '3009'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3009'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-audio:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-audio
+        SERVICE_PORT: '3010'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3010'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-video-track:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-video-track
+        SERVICE_PORT: '3011'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3011'
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids:
+            - '1'
+            capabilities:
+            - gpu
+  svc-optimizer:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-optimizer
+        SERVICE_PORT: '3012'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3012'
+  gateway-api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.gateway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rustfs:
+        condition: service_started
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://rampage:rampage_pass@postgres:5432/rampage}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://vllm-gpu0:8000/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-local-rampage-token}
+      RAMPAGE_NVME_CACHE_DIR: /tmp/rampage_nvme_cache
+      SVC_FORECASTING_URL: http://svc-forecasting:3001
+      SVC_TABULAR_URL: http://svc-tabular:3002
+      SVC_DOCUMENTS_URL: http://svc-documents:3003
+      SVC_VISION_ANOMALY_URL: http://svc-vision-anomaly:3004
+      SVC_VISION_SEGMENT_URL: http://svc-vision-segment:3005
+      SVC_GEOMETRY_3D_URL: http://svc-geometry-3d:3006
+      SVC_TELEMETRY_URL: http://svc-telemetry:3007
+      SVC_RELATIONAL_URL: http://svc-relational:3008
+      SVC_EO_SPECTRAL_URL: http://svc-eo-spectral:3009
+      SVC_AUDIO_URL: http://svc-audio:3010
+      SVC_VIDEO_TRACK_URL: http://svc-video-track:3011
+      SVC_OPTIMIZER_URL: http://svc-optimizer:3012
+      SVC_CAUSAL_URL: http://svc-causal:3013
+      SVC_RAG_URL: http://svc-rag:3014
+      SVC_CODER_URL: http://svc-coder:3015
+    volumes:
+    - nvme_staging:/tmp/rampage_nvme_cache
+    ports:
+    - 8080:8080
+  web-chat:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.web
+      args:
+        NEXT_PUBLIC_GATEWAY_URL: ${NEXT_PUBLIC_GATEWAY_URL:-http://localhost:8080}
+    restart: unless-stopped
+    depends_on:
+    - gateway-api
+    environment:
+      NEXT_PUBLIC_GATEWAY_URL: ${NEXT_PUBLIC_GATEWAY_URL:-http://localhost:8080}
+    ports:
+    - 3000:3000
+  svc-causal:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-causal
+        SERVICE_PORT: '3013'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3013'
+    deploy: *id001
+  svc-rag:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-rag
+        SERVICE_PORT: '3014'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://vllm-gpu0:8000/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-local-rampage-token}
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3014'
+    deploy: *id001
+  svc-coder:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.specialist
+      args:
+        SERVICE_DIR: services/svc-coder
+        SERVICE_PORT: '3015'
+    restart: unless-stopped
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rampageadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      S3_BUCKET: ${S3_BUCKET:-rampage-store}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      AWS_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-rampageadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-rampagesecret}
+      HF_HOME: /cache/huggingface
+      CODER_PROFILE: ${CODER_PROFILE:-gpu_24gb_moe_4bit}
+      CODER_MODEL_ID: ${CODER_MODEL_ID:-cyankiwi/Qwen3-Coder-30B-A3B-Instruct-AWQ-4bit}
+      CODER_BACKEND_URL: ${CODER_BACKEND_URL:-}
+    volumes:
+    - hf_cache:/cache/huggingface
+    expose:
+    - '3015'
+    deploy: *id001
+volumes:
+  pg_data: {}
+  redis_data: {}
+  s3_data: {}
+  hf_cache: {}
+  nvme_staging: {}

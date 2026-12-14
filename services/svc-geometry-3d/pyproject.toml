@@ -1,0 +1,24 @@
+[project]
+name = "svc-geometry-3d"
+version = "0.1.0"
+description = "Model Rampage - Microsoft MoGe-2 Metric 3D Point Cloud & Surface Normal Service"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "bentoml>=1.4.0",
+    "fastapi>=0.115.0",
+    "moge>=3.0.0",
+    "polars>=1.15.0",
+    "pyarrow>=18.0.0",
+    "rampage-contracts>=0.1.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[tool.uv.sources]
+rampage-contracts = { path = "../../packages/shared-contracts", editable = true }
+moge = { path = "vendor/MoGe", editable = true }
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]

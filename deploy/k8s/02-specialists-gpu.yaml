@@ -1,0 +1,943 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-forecasting
+  namespace: model-rampage
+  labels:
+    app: svc-forecasting
+    domain: forecasting
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-forecasting
+  template:
+    metadata:
+      labels:
+        app: svc-forecasting
+        domain: forecasting
+    spec:
+      containers:
+      - name: svc-forecasting
+        image: ghcr.io/model-rampage/svc-forecasting:latest
+        ports:
+        - containerPort: 3001
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3001
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-forecasting
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-forecasting
+  ports:
+  - port: 3001
+    targetPort: 3001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-tabular
+  namespace: model-rampage
+  labels:
+    app: svc-tabular
+    domain: tabular
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-tabular
+  template:
+    metadata:
+      labels:
+        app: svc-tabular
+        domain: tabular
+    spec:
+      containers:
+      - name: svc-tabular
+        image: ghcr.io/model-rampage/svc-tabular:latest
+        ports:
+        - containerPort: 3002
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3002
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-tabular
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-tabular
+  ports:
+  - port: 3002
+    targetPort: 3002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-documents
+  namespace: model-rampage
+  labels:
+    app: svc-documents
+    domain: documents
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-documents
+  template:
+    metadata:
+      labels:
+        app: svc-documents
+        domain: documents
+    spec:
+      containers:
+      - name: svc-documents
+        image: ghcr.io/model-rampage/svc-documents:latest
+        ports:
+        - containerPort: 3003
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3003
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-documents
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-documents
+  ports:
+  - port: 3003
+    targetPort: 3003
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-vision-anomaly
+  namespace: model-rampage
+  labels:
+    app: svc-vision-anomaly
+    domain: vision
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-vision-anomaly
+  template:
+    metadata:
+      labels:
+        app: svc-vision-anomaly
+        domain: vision
+    spec:
+      containers:
+      - name: svc-vision-anomaly
+        image: ghcr.io/model-rampage/svc-vision-anomaly:latest
+        ports:
+        - containerPort: 3004
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3004
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-vision-anomaly
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-vision-anomaly
+  ports:
+  - port: 3004
+    targetPort: 3004
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-vision-segment
+  namespace: model-rampage
+  labels:
+    app: svc-vision-segment
+    domain: segmentation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-vision-segment
+  template:
+    metadata:
+      labels:
+        app: svc-vision-segment
+        domain: segmentation
+    spec:
+      containers:
+      - name: svc-vision-segment
+        image: ghcr.io/model-rampage/svc-vision-segment:latest
+        ports:
+        - containerPort: 3005
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3005
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-vision-segment
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-vision-segment
+  ports:
+  - port: 3005
+    targetPort: 3005
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-geometry-3d
+  namespace: model-rampage
+  labels:
+    app: svc-geometry-3d
+    domain: geometry_3d
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-geometry-3d
+  template:
+    metadata:
+      labels:
+        app: svc-geometry-3d
+        domain: geometry_3d
+    spec:
+      containers:
+      - name: svc-geometry-3d
+        image: ghcr.io/model-rampage/svc-geometry-3d:latest
+        ports:
+        - containerPort: 3006
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3006
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-geometry-3d
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-geometry-3d
+  ports:
+  - port: 3006
+    targetPort: 3006
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-telemetry
+  namespace: model-rampage
+  labels:
+    app: svc-telemetry
+    domain: telemetry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-telemetry
+  template:
+    metadata:
+      labels:
+        app: svc-telemetry
+        domain: telemetry
+    spec:
+      containers:
+      - name: svc-telemetry
+        image: ghcr.io/model-rampage/svc-telemetry:latest
+        ports:
+        - containerPort: 3007
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3007
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-telemetry
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-telemetry
+  ports:
+  - port: 3007
+    targetPort: 3007
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-relational
+  namespace: model-rampage
+  labels:
+    app: svc-relational
+    domain: relational
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-relational
+  template:
+    metadata:
+      labels:
+        app: svc-relational
+        domain: relational
+    spec:
+      containers:
+      - name: svc-relational
+        image: ghcr.io/model-rampage/svc-relational:latest
+        ports:
+        - containerPort: 3008
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3008
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-relational
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-relational
+  ports:
+  - port: 3008
+    targetPort: 3008
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-eo-spectral
+  namespace: model-rampage
+  labels:
+    app: svc-eo-spectral
+    domain: eo_spectral
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-eo-spectral
+  template:
+    metadata:
+      labels:
+        app: svc-eo-spectral
+        domain: eo_spectral
+    spec:
+      containers:
+      - name: svc-eo-spectral
+        image: ghcr.io/model-rampage/svc-eo-spectral:latest
+        ports:
+        - containerPort: 3009
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3009
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-eo-spectral
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-eo-spectral
+  ports:
+  - port: 3009
+    targetPort: 3009
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-audio
+  namespace: model-rampage
+  labels:
+    app: svc-audio
+    domain: audio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-audio
+  template:
+    metadata:
+      labels:
+        app: svc-audio
+        domain: audio
+    spec:
+      containers:
+      - name: svc-audio
+        image: ghcr.io/model-rampage/svc-audio:latest
+        ports:
+        - containerPort: 3010
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3010
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-audio
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-audio
+  ports:
+  - port: 3010
+    targetPort: 3010
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-video-track
+  namespace: model-rampage
+  labels:
+    app: svc-video-track
+    domain: video
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-video-track
+  template:
+    metadata:
+      labels:
+        app: svc-video-track
+        domain: video
+    spec:
+      containers:
+      - name: svc-video-track
+        image: ghcr.io/model-rampage/svc-video-track:latest
+        ports:
+        - containerPort: 3011
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3011
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-video-track
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-video-track
+  ports:
+  - port: 3011
+    targetPort: 3011
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-optimizer
+  namespace: model-rampage
+  labels:
+    app: svc-optimizer
+    domain: optimization
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-optimizer
+  template:
+    metadata:
+      labels:
+        app: svc-optimizer
+        domain: optimization
+    spec:
+      containers:
+      - name: svc-optimizer
+        image: ghcr.io/model-rampage/svc-optimizer:latest
+        ports:
+        - containerPort: 3012
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3012
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 1Gi
+          limits:
+            cpu: '4'
+            memory: 4Gi
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-optimizer
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-optimizer
+  ports:
+  - port: 3012
+    targetPort: 3012
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-causal
+  namespace: model-rampage
+  labels:
+    app: svc-causal
+    domain: causal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-causal
+  template:
+    metadata:
+      labels:
+        app: svc-causal
+        domain: causal
+    spec:
+      containers:
+      - name: svc-causal
+        image: ghcr.io/model-rampage/svc-causal:latest
+        ports:
+        - containerPort: 3013
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3013
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-causal
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-causal
+  ports:
+  - port: 3013
+    targetPort: 3013
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-rag
+  namespace: model-rampage
+  labels:
+    app: svc-rag
+    domain: rag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-rag
+  template:
+    metadata:
+      labels:
+        app: svc-rag
+        domain: rag
+    spec:
+      containers:
+      - name: svc-rag
+        image: ghcr.io/model-rampage/svc-rag:latest
+        ports:
+        - containerPort: 3014
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3014
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '1'
+            memory: 4Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-rag
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-rag
+  ports:
+  - port: 3014
+    targetPort: 3014
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: svc-coder
+  namespace: model-rampage
+  labels:
+    app: svc-coder
+    domain: coding
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: svc-coder
+  template:
+    metadata:
+      labels:
+        app: svc-coder
+        domain: coding
+    spec:
+      containers:
+      - name: svc-coder
+        image: ghcr.io/model-rampage/svc-coder:latest
+        ports:
+        - containerPort: 3015
+        envFrom:
+        - configMapRef:
+            name: rampage-config
+        - secretRef:
+            name: rampage-secrets
+        readinessProbe:
+          httpGet:
+            path: /v1/capabilities
+            port: 3015
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: '2'
+            memory: 8Gi
+            nvidia.com/gpu: '1'
+          limits:
+            memory: 24Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-coder
+  namespace: model-rampage
+spec:
+  selector:
+    app: svc-coder
+  ports:
+  - port: 3015
+    targetPort: 3015

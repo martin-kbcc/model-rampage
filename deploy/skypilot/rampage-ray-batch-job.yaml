@@ -1,0 +1,26 @@
+name: rampage-ephemeral-spot-batch
+resources:
+  any_of:
+  - accelerators: L4:1
+    use_spot: true
+  - accelerators: A10G:1
+    use_spot: true
+  - accelerators: RTX4090:1
+    use_spot: true
+  disk_size: 150
+workdir: .
+envs:
+  BATCH_SERVICE_ID: svc-vision-segment
+  BATCH_INPUT_URI: s3://rampage-store/datasets/incoming_archive.zip
+setup: 'curl -LsSf https://astral.sh/uv/install.sh | sh
+
+  export PATH="$HOME/.local/bin:$PATH"
+
+  cd apps/gateway-api && uv sync --no-dev
+
+  '
+run: 'export PATH="$HOME/.local/bin:$PATH"
+
+  echo "Running ephemeral Spot-GPU batch job for $BATCH_SERVICE_ID on $BATCH_INPUT_URI"
+
+  '

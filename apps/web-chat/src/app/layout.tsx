@@ -1,3 +1,4 @@
+import { AppShell } from "@/components/shell/AppShell";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className="h-screen overflow-hidden antialiased">{children}</body>
+      <body className="h-screen overflow-hidden antialiased"><AppShell>{children}</AppShell></body>
     </html>
   );
 }

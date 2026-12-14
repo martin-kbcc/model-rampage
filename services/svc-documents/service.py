@@ -67,3 +67,6 @@ def http_sample_pdf() -> Response:
 class DocumentsBentoService:
     def __init__(self) -> None:
         self.store = ArtifactStore()
+
+from rampage_contracts.gpu_lifecycle import install_gpu_lifecycle
+install_gpu_lifecycle(rest_app, "svc-documents")

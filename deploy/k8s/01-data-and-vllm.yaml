@@ -1,0 +1,132 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: model-rampage
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_DB
+          value: rampage
+        - name: POSTGRES_USER
+          value: rampage
+        - name: POSTGRES_PASSWORD
+          value: CHANGE_ME
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: model-rampage
+spec:
+  selector:
+    app: postgres
+  ports:
+  - port: 5432
+    targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: model-rampage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: model-rampage
+spec:
+  selector:
+    app: redis
+  ports:
+  - port: 6379
+    targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-gpu0
+  namespace: model-rampage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm-gpu0
+  template:
+    metadata:
+      labels:
+        app: vllm-gpu0
+    spec:
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai:latest
+        args:
+        - --model
+        - Qwen/Qwen3-8B-FP8
+        - --port
+        - '8000'
+        - --gpu-memory-utilization
+        - '0.85'
+        - --max-model-len
+        - '16384'
+        - --enable-auto-tool-choice
+        - --tool-call-parser
+        - hermes
+        ports:
+        - containerPort: 8000
+        resources:
+          limits:
+            nvidia.com/gpu: '1'
+          requests:
+            cpu: '4'
+            memory: 16Gi
+            nvidia.com/gpu: '1'
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /root/.cache/huggingface
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: rampage-hf-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-gpu0
+  namespace: model-rampage
+spec:
+  selector:
+    app: vllm-gpu0
+  ports:
+  - port: 8000
+    targetPort: 8000

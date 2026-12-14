@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+FROM python:3.11-slim-bookworm AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl tar \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install s5cmd for Phase 7 saturating parallel S3/R2 -> NVMe batch pre-staging
+ARG S5CMD_VERSION=2.2.2
+RUN ARCH=$(dpkg --print-architecture) && \
+    if [ "$ARCH" = "amd64" ]; then S5_ARCH="64bit"; else S5_ARCH="arm64"; fi && \
+    curl -fsSL "https://github.com/peak/s5cmd/releases/download/v${S5CMD_VERSION}/s5cmd_${S5CMD_VERSION}_Linux-${S5_ARCH}.tar.gz" \
+    | tar -xz -C /usr/local/bin s5cmd && chmod +x /usr/local/bin/s5cmd
+
+COPY --from=ghcr.io/astral-sh/uv:0.6.6 /uv /uvx /bin/
+
+WORKDIR /workspace
+COPY services_registry.yaml /workspace/services_registry.yaml
+COPY packages/shared-contracts /workspace/packages/shared-contracts
+COPY apps/gateway-api /workspace/apps/gateway-api
+
+WORKDIR /workspace/apps/gateway-api
+RUN uv sync --no-dev
+
+RUN useradd -m -u 10001 rampage && \
+    mkdir -p /tmp/rampage_nvme_cache && \
+    chown -R rampage:rampage /workspace /tmp/rampage_nvme_cache
+
+USER rampage
+EXPOSE 8080
+
+HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8080/healthz || exit 1
+
+CMD ["uv", "run", "--no-dev", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]

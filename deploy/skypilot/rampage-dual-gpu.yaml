@@ -1,0 +1,29 @@
+name: model-rampage-cluster
+resources:
+  any_of:
+  - accelerators: L40S:2
+  - accelerators: RTX4090:2
+  - accelerators: A10G:2
+  - accelerators: A100:2
+  disk_size: 250
+  ports:
+  - 3000
+  - 8080
+workdir: .
+envs:
+  S3_BUCKET: rampage-store
+  VLLM_MODEL: Qwen/Qwen3-8B-FP8
+setup: 'curl -LsSf https://astral.sh/uv/install.sh | sh
+
+  export PATH="$HOME/.local/bin:$PATH"
+
+  docker compose -f deploy/compose/docker-compose.prod.yml build gateway-api web-chat
+
+  '
+run: 'docker compose -f deploy/compose/docker-compose.prod.yml up -d
+
+  echo ''Model Rampage Dual-GPU Cloud Cluster live on :3000 and :8080''
+
+  docker compose -f deploy/compose/docker-compose.prod.yml logs -f gateway-api
+
+  '
