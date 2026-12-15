@@ -52,7 +52,7 @@ export default function WorkspacePage() {
           </div>
           <div>
             <h1 className="text-sm font-bold tracking-tight">Model Rampage</h1>
-            <p className="text-[11px] text-slate-400">Zero-Shot Specialist Foundation Workbench</p>
+            <p className="text-[11px] text-slate-400">Zero-Shot Specialist Foundation Workbench · Specialist Fine-Tuning Engine</p>
           </div>
         </div>
 
@@ -81,7 +81,7 @@ export default function WorkspacePage() {
               <option value="cpu">CPU Tier (Tiny Models)</option>
               <option value="gpu_entry_4gb">Entry GPU (4GB RTX 3050)</option>
               <option value="gpu_mid_12gb">Mid GPU (12GB)</option>
-              <option value="gpu_pro_24gb">Pro GPU (24GB RTX 4090)</option>
+              <option value="gpu_pro_24gb"></option>
             </select>
           </div>
         </div>

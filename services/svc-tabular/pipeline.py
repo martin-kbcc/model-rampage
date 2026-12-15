@@ -48,7 +48,19 @@ def _load_dataframe(store: ArtifactStore, input_uri: str) -> pd.DataFrame:
     if lower.endswith(".parquet"):
         return pd.read_parquet(io.BytesIO(raw))
     if lower.endswith(".csv"):
-        return pd.read_csv(io.BytesIO(raw))
+        df_csv = pd.read_csv(io.BytesIO(raw))
+        for col in df_csv.columns:
+            s_c = df_csv[col]
+            if pd.api.types.is_object_dtype(s_c) or pd.api.types.is_string_dtype(s_c):
+                stripped = s_c.astype("string").str.strip()
+                cleaned_str = stripped.replace({"": pd.NA, "na": pd.NA, "n/a": pd.NA, "null": pd.NA, "none": pd.NA, "nan": pd.NA, "NA": pd.NA, "N/A": pd.NA, "NULL": pd.NA, "None": pd.NA, "NaN": pd.NA})
+                non_blank = cleaned_str.dropna()
+                if len(non_blank) > 0:
+                    num_try = pd.to_numeric(non_blank.str.replace(",", "", regex=False), errors="coerce")
+                    if float(num_try.notna().mean()) >= 0.80:
+                        full_num = pd.to_numeric(cleaned_str.str.replace(",", "", regex=False), errors="coerce")
+                        df_csv[col] = full_num.astype("float64")
+        return df_csv
     raise ValueError(f"Unsupported tabular format for {input_uri}. Expected .csv or .parquet")
 
 

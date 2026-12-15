@@ -113,6 +113,9 @@ def execute_readonly_duckdb_sql(
             con.execute("CREATE TEMP TABLE predictions AS SELECT * FROM _raw_predictions;")
             con.unregister("_raw_predictions")
             available_tables.append("predictions")
+        elif "/runs/" in dataset_uri.lower() and dataset_uri.lower().endswith(".parquet"):
+            con.execute("CREATE TEMP VIEW predictions AS SELECT * FROM dataset;")
+            available_tables.append("predictions")
 
         con.execute("SET memory_limit = '512MB';")
         con.execute("SET threads = 2;")

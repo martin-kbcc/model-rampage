@@ -435,7 +435,10 @@ async def create_saved_predictor(
 
         row = await conn.fetchrow("SELECT * FROM saved_predictors WHERE predictor_id = $1", predictor_id)
         assert row is not None
-        return _row_to_predictor(row)
+        rec = _row_to_predictor(row)
+        from app.tenancy import bind_current_tenant_resource
+        await bind_current_tenant_resource("predictor", predictor_id, slug=clean_slug)
+        return rec
     finally:
         await conn.close()
 

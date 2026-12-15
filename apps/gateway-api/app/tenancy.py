@@ -48,12 +48,27 @@ _CURRENT_TENANT: ContextVar[TenantContext] = ContextVar(
 
 TenantResolver = Callable[[Request], Awaitable[TenantContext]]
 GpuQuotaConsumer = Callable[[TenantContext, str], Awaitable[TenantContext]]
+TenantOwnerBinder = Callable[[str, str, str, str | None], Awaitable[None]]
 
 
 @dataclass
 class TenancyHooks:
     tenant_resolver: TenantResolver | None = None
     gpu_quota_consumer: GpuQuotaConsumer | None = None
+    tenant_owner_binder: TenantOwnerBinder | None = None
+
+
+async def bind_current_tenant_resource(
+    resource_kind: str,
+    resource_id: str,
+    slug: str | None = None,
+) -> None:
+    tenant = get_current_tenant()
+    if tenant.edition == "local" or not resource_id:
+        return
+    hooks = _ACTIVE_HOOKS.get()
+    if hooks and hooks.tenant_owner_binder is not None:
+        await hooks.tenant_owner_binder(resource_kind, str(resource_id), tenant.owner_uid, slug)
 
 
 _ACTIVE_HOOKS: ContextVar[TenancyHooks | None] = ContextVar("rampage_tenancy_hooks", default=None)

@@ -476,7 +476,10 @@ async def create_batch_job_record(
         )
         row = await conn.fetchrow("SELECT * FROM batch_jobs WHERE job_id = $1", job_id)
         assert row is not None
-        return _row_to_job(row)
+        rec = _row_to_job(row)
+        from app.tenancy import bind_current_tenant_resource
+        await bind_current_tenant_resource("job", job_id, slug=None)
+        return rec
     finally:
         await conn.close()
 

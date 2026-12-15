@@ -345,11 +345,11 @@ export default function ModelsWorkspacePage() {
                     <div className="mt-2">
                       <div className="flex justify-between font-mono text-[11px] text-slate-400">
                         <span>
-                          Used {(g.used_mb / 1024).toFixed(2)} / {(g.total_mb / 1024).toFixed(1)} GB (
+                          Used {(Number(g.used_mb ?? 0) / 1024).toFixed(2)} / {(Number(g.total_mb ?? 0) / 1024).toFixed(1)} GB (
                           {g.used_pct}%)
                         </span>
                         <span className="text-emerald-400">
-                          Free {(g.free_mb / 1024).toFixed(2)} GB
+                          Free {(Number(g.free_mb ?? 0) / 1024).toFixed(2)} GB
                         </span>
                       </div>
                       <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800">
@@ -392,7 +392,7 @@ export default function ModelsWorkspacePage() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2 font-mono text-[10px]">
-                      <span className="text-cyan-300">{s.torch_reserved_mb.toFixed(0)}MB</span>
+                      <span className="text-cyan-300">{Number(s.torch_reserved_mb ?? 0).toFixed(0)}MB</span>
                       {isResident && (
                         <button
                           type="button"
