@@ -1,29 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Activity, Cpu } from "lucide-react";
-import {
-  CanvasPayload,
-  HardwareBracket,
-  ServiceStatus,
-  fetchCanvasPayload,
-  fetchHealth,
-} from "@/lib/api";
+import React, { useCallback, useState } from "react";
+import { CanvasPayload, HardwareBracket, fetchCanvasPayload } from "@/lib/api";
 import { ConciergeThread } from "@/components/chat/ConciergeThread";
 import { SpecialistCanvas } from "@/components/canvas/SpecialistCanvas";
 
 export default function WorkspacePage() {
-  const [bracket, setBracket] = useState<HardwareBracket>("gpu_pro_24gb");
-  const [services, setServices] = useState<ServiceStatus[]>([]);
+  const [bracket] = useState<HardwareBracket>("gpu_pro_24gb");
   const [canvasPayload, setCanvasPayload] = useState<CanvasPayload | null>(null);
   const [activeOutputUri, setActiveOutputUri] = useState<string | null>(null);
   const [canvasLoading, setCanvasLoading] = useState(false);
-
-  useEffect(() => {
-    fetchHealth().then(setServices);
-    const timer = setInterval(() => fetchHealth().then(setServices), 15000);
-    return () => clearInterval(timer);
-  }, []);
 
   const handleOpenCanvas = useCallback(async (canvasUri: string, outputUri?: string | null) => {
     setCanvasLoading(true);
@@ -52,37 +38,9 @@ export default function WorkspacePage() {
           </div>
           <div>
             <h1 className="text-sm font-bold tracking-tight">Model Rampage</h1>
-            <p className="text-[11px] text-slate-400">Zero-Shot Specialist Foundation Workbench · Specialist Fine-Tuning Engine</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <div className="hidden items-center gap-2 md:flex">
-            {services.map((s) => (
-              <span
-                key={s.service_id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px]"
-              >
-                <Activity
-                  className={`h-3 w-3 ${s.status === "online" ? "text-emerald-400" : "text-slate-500"}`}
-                />
-                {s.service_id}
-              </span>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs">
-            <Cpu className="h-3.5 w-3.5 text-emerald-400" />
-            <select
-              value={bracket}
-              onChange={(e) => setBracket(e.target.value as HardwareBracket)}
-              className="bg-transparent text-xs text-slate-200 focus:outline-none"
-            >
-              <option value="cpu">CPU Tier (Tiny Models)</option>
-              <option value="gpu_entry_4gb">Entry GPU (4GB RTX 3050)</option>
-              <option value="gpu_mid_12gb">Mid GPU (12GB)</option>
-              <option value="gpu_pro_24gb"></option>
-            </select>
+            <p className="text-[11px] text-slate-400">
+              Zero-Shot Specialist Foundation Workbench · Specialist Fine-Tuning Engine
+            </p>
           </div>
         </div>
       </header>
