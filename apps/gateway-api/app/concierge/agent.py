@@ -57,29 +57,52 @@ class ConciergeDeps:
 
 
 def build_openai_compatible_model(settings: GatewaySettings) -> Any:
+    import inspect as _insp
+    import os as _os
+
     try:
         from pydantic_ai.models.openai import OpenAIChatModel as ModelCls
     except ImportError:
         from pydantic_ai.models.openai import OpenAIModel as ModelCls  # type: ignore[no-redef]
 
+    enable_thinking = _os.getenv("CONCIERGE_ENABLE_THINKING", "0").strip().lower() in {"1", "true", "yes"}
+    max_toks = int(_os.getenv("CONCIERGE_MAX_TOKENS", "2048"))
+    m_settings: dict[str, Any] = {
+        "temperature": 0.2,
+        "max_tokens": max_toks,
+    }
+    if "qwen3" in settings.llm_model.lower():
+        m_settings["extra_body"] = {"chat_template_kwargs": {"enable_thinking": enable_thinking}}
+
+    extra_kw: dict[str, Any] = {}
+    if "settings" in _insp.signature(ModelCls).parameters:
+        extra_kw["settings"] = m_settings
+
     try:
         from pydantic_ai.providers.openai import OpenAIProvider
 
         provider = OpenAIProvider(base_url=settings.llm_base_url, api_key=settings.llm_api_key)
-        return ModelCls(settings.llm_model, provider=provider)
+        model = ModelCls(settings.llm_model, provider=provider, **extra_kw)
     except ImportError:
-        return ModelCls(
+        model = ModelCls(
             settings.llm_model,
             base_url=settings.llm_base_url,
             api_key=settings.llm_api_key,
+            **extra_kw,
         )
+    setattr(model, "_rampage_default_settings", m_settings)
+    return model
 
 
 def create_concierge_agent(model: Any) -> Agent[ConciergeDeps, str]:
+    agent_kw: dict[str, Any] = {}
+    if hasattr(model, "_rampage_default_settings"):
+        agent_kw["model_settings"] = getattr(model, "_rampage_default_settings")
     agent: Agent[ConciergeDeps, str] = Agent(
         model=model,
         deps_type=ConciergeDeps,
         system_prompt=CONCIERGE_INSTRUCTIONS,
+        **agent_kw,
     )
 
     @agent.tool
@@ -633,7 +656,7 @@ def create_concierge_agent(model: Any) -> Agent[ConciergeDeps, str]:
         id_column: str | None = None,
         context_notes: str | None = None,
     ) -> dict[str, Any]:
-        """Run zero-shot probabilistic forecasting via Chronos-3 over the active CSV/Parquet dataset."""
+        """Run zero-shot probabilistic forecasting via Chronos-3 over the active CSV/Parquet dataset. Automatically returns P10, P50, and P90 forecast bands, rolling backtest MASE against the seasonal naive baseline, and peak demand alerts, and exports `forecast.parquet` (mounted as table `predictions` in `query_dataset_sql`)."""
         target_uri = artifact_uri or ctx.deps.active_artifact_uri
         if not target_uri:
             return {"error": "No dataset uploaded yet. Ask the user to attach a file."}

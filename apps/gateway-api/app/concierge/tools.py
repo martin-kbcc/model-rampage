@@ -40,7 +40,8 @@ ID_TOKENS = {"id", "uuid", "guid", "row_id", "index", "email", "phone"}
 SERIES_ID_TOKENS = {"sku", "item_id", "series_id", "unique_id", "store_id", "product_id", "sensor_id"}
 TEMPORAL_TOKENS = {"date", "timestamp", "ds", "datetime", "time", "observed_at"}
 TABULAR_TARGET_TOKENS = {"target", "label", "churn", "y", "fraud", "default", "converted", "outcome", "class"}
-FORECAST_TARGET_TOKENS = {"demand", "sales", "revenue", "value", "count", "quantity", "volume", "load"}
+STRICT_TABULAR_TARGET_TOKENS = {"label", "churn", "fraud", "default", "converted", "outcome", "class"}
+FORECAST_TARGET_TOKENS = {"demand", "sales", "revenue", "value", "count", "quantity", "volume", "load", "y", "target"}
 
 
 class ColumnProfile(BaseModel):
@@ -111,7 +112,15 @@ def _is_regular_time_axis(df: pl.DataFrame, col_name: str) -> bool:
         return False
     vc = diffs.value_counts(sort=True)
     top_count = int(vc[vc.columns[1]][0])
-    return (top_count / diffs.len()) >= 0.65
+    if (top_count / diffs.len()) >= 0.65:
+        return True
+    pos_diffs = diffs.filter(diffs > 0).cast(pl.Float64)
+    if pos_diffs.len() >= 3:
+        mean_d = float(pos_diffs.mean() or 0.0)
+        std_d = float(pos_diffs.std() or 0.0)
+        if mean_d > 0.0 and (std_d / mean_d) <= 0.12:
+            return True
+    return False
 
 
 
@@ -704,7 +713,8 @@ def profile_tabular_artifact(store: ArtifactStore, artifact_uri: str) -> Dataset
     ]
 
     has_explicit_tabular_target = any(
-        c.name.lower() in TABULAR_TARGET_TOKENS and c.semantic_role in {"binary_flag", "categorical", "numeric"}
+        (c.name.lower() in STRICT_TABULAR_TARGET_TOKENS and c.semantic_role in {"binary_flag", "categorical", "numeric"})
+        or (c.name.lower() in TABULAR_TARGET_TOKENS and c.semantic_role in {"binary_flag", "categorical"})
         for c in cols
     )
     has_numeric_value_col = any(c.semantic_role == "numeric" for c in cols)

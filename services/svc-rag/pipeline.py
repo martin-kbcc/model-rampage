@@ -568,6 +568,7 @@ def _synthesize_grounded_answer(
                             "model": model_id,
                             "temperature": 0.0,
                             "max_tokens": 900,
+                            **({"chat_template_kwargs": {"enable_thinking": False}} if "qwen3" in model_id.lower() else {}),
                             "messages": [
                                 {"role": "system", "content": sys_prompt},
                                 {"role": "user", "content": user_prompt},
