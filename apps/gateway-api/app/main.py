@@ -78,7 +78,7 @@ def create_gateway_app(
             if (
                 scope["type"] == "http"
                 and scope.get("method") == "POST"
-                and scope.get("path", "").rstrip("/").endswith("/v1/chat")
+                and scope.get("path", "").split("?", 1)[0].rstrip("/") in ("/v1/chat", "/v1/chat/stream")
             ):
                 chunks: list[bytes] = []
                 more = True

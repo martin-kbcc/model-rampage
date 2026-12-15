@@ -918,7 +918,56 @@ def _install_catalog_tenancy_wrappers() -> None:
         sig = _cinsp.signature(fn)
         params = list(sig.parameters.keys())
 
-        if "list" in fname.lower() and "version" not in fname.lower():
+        if fname == "get_catalog_dataset_detail":
+            def _wrap_detail(orig_fn):
+                @functools.wraps(orig_fn)
+                async def _detail(dataset_id_or_slug: str):
+                    if _DEPTH.get() > 0:
+                        return await orig_fn(dataset_id_or_slug)
+                    tok = _DEPTH.set(1)
+                    try:
+                        res = await orig_fn(dataset_id_or_slug)
+                        if res is None and get_current_tenant().edition == "cloud" and dataset_id_or_slug:
+                            res = await orig_fn(encode_tenant_slug(dataset_id_or_slug))
+                    finally:
+                        _DEPTH.reset(tok)
+                    if isinstance(res, dict):
+                        cleaned, ok = _clean_item(res)
+                        if not ok:
+                            raise TenantAccessDeniedError("Cross-tenant access denied: dataset belongs to another user.")
+                        return cleaned
+                    return res
+                return _detail
+            g[fname] = _wrap_detail(fn)
+
+        elif fname == "resolve_catalog_dataset_for_turn":
+            def _wrap_resolve(orig_fn):
+                @functools.wraps(orig_fn)
+                async def _resolve(message: str, artifact_uri: str | None):
+                    if _DEPTH.get() > 0:
+                        return await orig_fn(message, artifact_uri)
+                    lookup_msg = message or ""
+                    if get_current_tenant().edition == "cloud" and "@" in lookup_msg:
+                        def _enc_m(m):
+                            lead = m.group(1)
+                            s_raw = m.group(2)
+                            return f"{lead}@{encode_tenant_slug(s_raw)}"
+                        lookup_msg = _cre.sub(r"(^|\s)@([a-zA-Z0-9_]{2,64})\b", _enc_m, lookup_msg)
+                    tok = _DEPTH.set(1)
+                    try:
+                        r_uri, r_ds = await orig_fn(lookup_msg, artifact_uri)
+                    finally:
+                        _DEPTH.reset(tok)
+                    if isinstance(r_ds, dict):
+                        cleaned, ok = _clean_item(r_ds)
+                        if not ok:
+                            return artifact_uri, None
+                        return r_uri, cleaned
+                    return r_uri, r_ds
+                return _resolve
+            g[fname] = _wrap_resolve(fn)
+
+        elif "list" in fname.lower() and "version" not in fname.lower():
             def _wrap_list(orig_fn):
                 @functools.wraps(orig_fn)
                 async def _listed(*args, **kwargs):
