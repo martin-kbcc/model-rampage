@@ -34,6 +34,11 @@ class TenantContext:
         cleaned = re.sub(r"[^a-zA-Z0-9_.-]", "_", self.owner_uid.strip())
         return cleaned or "local"
 
+    @property
+    def slug_uid(self) -> str:
+        cleaned = re.sub(r"[^a-z0-9_]+", "_", self.owner_uid.strip().lower()).strip("_")
+        return cleaned or "local"
+
 
 DEFAULT_LOCAL_TENANT = TenantContext()
 _CURRENT_TENANT: ContextVar[TenantContext] = ContextVar(
@@ -85,8 +90,11 @@ def encode_tenant_slug(slug: str) -> str:
     clean = (slug or "").strip()
     if tenant.edition == "local" or tenant.owner_uid == "local" or not clean:
         return clean
-    prefix = f"t_{tenant.safe_uid}__"
-    return clean if clean.startswith(prefix) else f"{prefix}{clean}"
+    prefix = f"t_{tenant.slug_uid}__"
+    low = clean.lower()
+    body = clean[len(prefix) :] if low.startswith(prefix) else clean
+    clean_body = re.sub(r"[^a-z0-9_]+", "_", body.lower()).strip("_") or "dataset"
+    return f"{prefix}{clean_body}"
 
 
 def decode_tenant_slug(db_slug: str) -> tuple[str, bool]:
@@ -96,8 +104,8 @@ def decode_tenant_slug(db_slug: str) -> tuple[str, bool]:
         if raw.startswith("t_") and "__" in raw:
             return raw, False
         return raw, True
-    prefix = f"t_{tenant.safe_uid}__"
-    if raw.startswith(prefix):
+    prefix = f"t_{tenant.slug_uid}__"
+    if raw.lower().startswith(prefix):
         return raw[len(prefix) :], True
     return raw, False
 

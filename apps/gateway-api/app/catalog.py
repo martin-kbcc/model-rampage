@@ -948,8 +948,16 @@ def _install_catalog_tenancy_wrappers() -> None:
                         return await orig_fn(*args, **kwargs)
                     bound = p_sig.bind(*args, **kwargs)
                     bound.apply_defaults()
+                    if "dataset_id" in bound.arguments and get_current_tenant().edition == "cloud" and callable(orig_detail_fn):
+                        _dtok = _DEPTH.set(1)
+                        try:
+                            _cur = await orig_detail_fn(bound.arguments["dataset_id"])
+                        finally:
+                            _DEPTH.reset(_dtok)
+                        if not isinstance(_cur, dict) or not _clean_item(_cur)[1]:
+                            raise TenantAccessDeniedError("Access denied: dataset not found in your workspace.")
                     raw_slug = bound.arguments.get("slug")
-                    if not raw_slug and get_current_tenant().edition == "cloud":
+                    if not raw_slug and "dataset_id" not in bound.arguments and get_current_tenant().edition == "cloud":
                         base = (
                             bound.arguments.get("display_name")
                             or bound.arguments.get("filename")
